@@ -1,0 +1,354 @@
+{
+  "schema_version": 1,
+  "benchmark_id": "echo-throughput-v2",
+  "record_id": "48096331001-1-e5db6d54d546",
+  "recorded_at": "2026-12-08T16:10:06.589Z",
+  "guarantee": {
+    "formula": "candidate_median_round_trips_per_second >= baseline_median_round_trips_per_second * minimum_baseline_ratio",
+    "minimum_baseline_ratio": 0.9,
+    "passed": false
+  },
+  "methodology": {
+    "contract_sha256": "32a7e625914946b2873398ae65d04727616a787a05adf186dd445ff722183e70",
+    "statistic": "median",
+    "messages": 200000,
+    "repeats": 3,
+    "warmups": 1,
+    "payload_sizes_bytes": [
+      64,
+      1024,
+      16384,
+      32768
+    ],
+    "per_message_deflate": false,
+    "wire_bytes_basis": "payload-only",
+    "implementations": [
+      "ws",
+      "ventiws",
+      "ventiws-engine",
+      "uWebSockets.js",
+      "socket.io"
+    ],
+    "gate_baseline": "ws",
+    "gate_candidate": "ventiws"
+  },
+  "provenance": {
+    "repository": "farbenbuilds/ventiws",
+    "event_name": "schedule",
+    "git_ref": "refs/heads/main",
+    "commit_sha": "e5db6d54d546c3b4eb75282c5e899a341c4e4d51",
+    "workflow_run_url": "https://github.com/farbenbuilds/ventiws/actions/runs/48096331001",
+    "run_id": 48096331001,
+    "run_attempt": 1
+  },
+  "runner": {
+    "os": "Linux",
+    "architecture": "X64",
+    "name": "GitHub Actions 1000008003",
+    "image": "ubuntu24/20261129.29.1",
+    "cpu_model": "AMD EPYC 7763 64-Core Processor",
+    "cpu_count": 4,
+    "kernel": "Linux 7.0.0-1018-aws #19~24.04.1-Ubuntu SMP PREEMPT Thu Nov 12 17:17:32 UTC 2026 x86_64 GNU/Linux",
+    "total_memory_bytes": 16760320000
+  },
+  "toolchain": {
+    "node_version": "24.22.1",
+    "node_abi": "137",
+    "pnpm_version": "12.4.2",
+    "zig_version": "0.16.0",
+    "lockfile_sha256": "a5f8ad12643321bc95527d0dd0860e2624f930ee7c3f2baa5c6f4b95463845be",
+    "ventiws_version": "1.0.0-rc.6",
+    "ws_version": "8.22.0",
+    "uweb_sockets_version": "20.71.0",
+    "socket_io_version": "4.8.4",
+    "socket_io_client_version": "4.8.4"
+  },
+  "results": {
+    "configurations": [
+      {
+        "payload_bytes": 64,
+        "candidate_to_baseline_ratio": 0.7956296179845936,
+        "legs": {
+          "ws": {
+            "status": "measured",
+            "median_seconds": 5.240265698999999,
+            "median_round_trips_per_second": 38166,
+            "median_wire_bytes_per_second": 4885248,
+            "spread": 0.02075745453532206,
+            "samples_seconds": [
+              5.309001132000001,
+              5.240265698999999,
+              5.200226555
+            ],
+            "reason": null
+          },
+          "ventiws": {
+            "status": "measured",
+            "median_seconds": 6.586395515,
+            "median_round_trips_per_second": 30366,
+            "median_wire_bytes_per_second": 3886800,
+            "spread": 0.022146399903832395,
+            "samples_seconds": [
+              6.711831975999999,
+              6.565967027000001,
+              6.586395515
+            ],
+            "reason": null
+          },
+          "ventiws-engine": {
+            "status": "measured",
+            "median_seconds": 17.312413612,
+            "median_round_trips_per_second": 11552,
+            "median_wire_bytes_per_second": 1478708,
+            "spread": 0.008123510456249773,
+            "samples_seconds": [
+              17.337376877,
+              17.196739303999998,
+              17.312413612
+            ],
+            "reason": null
+          },
+          "uWebSockets.js": {
+            "status": "measured",
+            "median_seconds": 4.657196479,
+            "median_round_trips_per_second": 42944,
+            "median_wire_bytes_per_second": 5496869,
+            "spread": 0.006958997788935964,
+            "samples_seconds": [
+              4.688164686,
+              4.657196479,
+              4.655755265999999
+            ],
+            "reason": null
+          },
+          "socket.io": {
+            "status": "measured",
+            "median_seconds": 21.110596889,
+            "median_round_trips_per_second": 9474,
+            "median_wire_bytes_per_second": 1212661,
+            "spread": 0.007882406209305786,
+            "samples_seconds": [
+              21.248258505000003,
+              21.110596889,
+              21.081856204999998
+            ],
+            "reason": null
+          }
+        }
+      },
+      {
+        "payload_bytes": 1024,
+        "candidate_to_baseline_ratio": 0.8123425310384603,
+        "legs": {
+          "ws": {
+            "status": "measured",
+            "median_seconds": 6.071032858,
+            "median_round_trips_per_second": 32943,
+            "median_wire_bytes_per_second": 67467927,
+            "spread": 0.021876753775922395,
+            "samples_seconds": [
+              6.191459817000001,
+              6.071032858,
+              6.058645326000001
+            ],
+            "reason": null
+          },
+          "ventiws": {
+            "status": "measured",
+            "median_seconds": 7.473537707,
+            "median_round_trips_per_second": 26761,
+            "median_wire_bytes_per_second": 54806708,
+            "spread": 0.009305441375489715,
+            "samples_seconds": [
+              7.473537707,
+              7.484964972000001,
+              7.415420405000001
+            ],
+            "reason": null
+          },
+          "ventiws-engine": {
+            "status": "measured",
+            "median_seconds": 18.224394512000003,
+            "median_round_trips_per_second": 10974,
+            "median_wire_bytes_per_second": 22475369,
+            "spread": 0.03679838282464852,
+            "samples_seconds": [
+              18.466259286,
+              18.224394512000003,
+              17.79563104
+            ],
+            "reason": null
+          },
+          "uWebSockets.js": {
+            "status": "measured",
+            "median_seconds": 5.187655982,
+            "median_round_trips_per_second": 38553,
+            "median_wire_bytes_per_second": 78956662,
+            "spread": 0.014324027124742187,
+            "samples_seconds": [
+              5.187655982,
+              5.152851814000001,
+              5.227159939
+            ],
+            "reason": null
+          },
+          "socket.io": {
+            "status": "measured",
+            "median_seconds": 21.885560388,
+            "median_round_trips_per_second": 9138,
+            "median_wire_bytes_per_second": 18715536,
+            "spread": 0.031228621971898185,
+            "samples_seconds": [
+              22.493516299000003,
+              21.810060407,
+              21.885560388
+            ],
+            "reason": null
+          }
+        }
+      },
+      {
+        "payload_bytes": 16384,
+        "candidate_to_baseline_ratio": 1.086045735269571,
+        "legs": {
+          "ws": {
+            "status": "measured",
+            "median_seconds": 16.691403459999997,
+            "median_round_trips_per_second": 11982,
+            "median_wire_bytes_per_second": 392633251,
+            "spread": 0.04388041812992031,
+            "samples_seconds": [
+              17.356931990999996,
+              16.691403459999997,
+              16.624506227999998
+            ],
+            "reason": null
+          },
+          "ventiws": {
+            "status": "measured",
+            "median_seconds": 15.369594251,
+            "median_round_trips_per_second": 13013,
+            "median_wire_bytes_per_second": 426400326,
+            "spread": 0.0032343980711636304,
+            "samples_seconds": [
+              15.380112117000001,
+              15.330400731,
+              15.369594251
+            ],
+            "reason": null
+          },
+          "ventiws-engine": {
+            "status": "measured",
+            "median_seconds": 28.081208832,
+            "median_round_trips_per_second": 7122,
+            "median_wire_bytes_per_second": 233380266,
+            "spread": 0.019434348722840458,
+            "samples_seconds": [
+              28.081208832,
+              27.650824070000002,
+              28.196564074999998
+            ],
+            "reason": null
+          },
+          "uWebSockets.js": {
+            "status": "measured",
+            "median_seconds": 11.917113479,
+            "median_round_trips_per_second": 16783,
+            "median_wire_bytes_per_second": 549931828,
+            "spread": 0.006592546436554572,
+            "samples_seconds": [
+              11.917113479,
+              11.954178772999999,
+              11.875614649000001
+            ],
+            "reason": null
+          },
+          "socket.io": {
+            "status": "measured",
+            "median_seconds": 31.841971991999998,
+            "median_round_trips_per_second": 6281,
+            "median_wire_bytes_per_second": 205816399,
+            "spread": 0.007173913445354288,
+            "samples_seconds": [
+              31.709517858999998,
+              31.93794941,
+              31.841971991999998
+            ],
+            "reason": null
+          }
+        }
+      },
+      {
+        "payload_bytes": 32768,
+        "candidate_to_baseline_ratio": 1.2456896551724137,
+        "legs": {
+          "ws": {
+            "status": "measured",
+            "median_seconds": 28.733924214,
+            "median_round_trips_per_second": 6960,
+            "median_wire_bytes_per_second": 456157673,
+            "spread": 0.03743310683877766,
+            "samples_seconds": [
+              28.208615787,
+              29.284215842000002,
+              28.733924214
+            ],
+            "reason": null
+          },
+          "ventiws": {
+            "status": "measured",
+            "median_seconds": 23.06784462,
+            "median_round_trips_per_second": 8670,
+            "median_wire_bytes_per_second": 568202197,
+            "spread": 0.053446068946167415,
+            "samples_seconds": [
+              23.06784462,
+              22.000286704,
+              23.233172317999998
+            ],
+            "reason": null
+          },
+          "ventiws-engine": {
+            "status": "measured",
+            "median_seconds": 38.490259187,
+            "median_round_trips_per_second": 5196,
+            "median_wire_bytes_per_second": 340532911,
+            "spread": 0.0023726550023037093,
+            "samples_seconds": [
+              38.562756538,
+              38.490259187,
+              38.471432432
+            ],
+            "reason": null
+          },
+          "uWebSockets.js": {
+            "status": "measured",
+            "median_seconds": 19.128303006000003,
+            "median_round_trips_per_second": 10456,
+            "median_wire_bytes_per_second": 685225448,
+            "spread": 0.007337453822012989,
+            "samples_seconds": [
+              19.058262101,
+              19.128303006000003,
+              19.198615140999998
+            ],
+            "reason": null
+          },
+          "socket.io": {
+            "status": "measured",
+            "median_seconds": 43.65819152,
+            "median_round_trips_per_second": 4581,
+            "median_wire_bytes_per_second": 300223155,
+            "spread": 0.020414890905219873,
+            "samples_seconds": [
+              43.250295767000004,
+              43.65819152,
+              44.141572984
+            ],
+            "reason": null
+          }
+        }
+      }
+    ]
+  }
+}
