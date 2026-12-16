@@ -1,0 +1,367 @@
+{
+  "provenance": {
+    "schemaVersion": "ventiws-ws-compare/3",
+    "generatedAt": "2026-12-16T00:34:39.558Z",
+    "gitCommit": "e5db6d54d546c3b4eb75282c5e899a341c4e4d51",
+    "gitDirty": false,
+    "nodeVersion": "24.22.1",
+    "pnpmVersion": "12.4.2",
+    "zigVersion": "0.16.0",
+    "lockfileSha256": "a5f8ad12643321bc95527d0dd0860e2624f930ee7c3f2baa5c6f4b95463845be",
+    "ventiwsVersion": "1.0.0-rc.6",
+    "wsVersion": "8.22.0",
+    "uwebSocketsVersion": "20.71.0",
+    "socketIoVersion": "4.8.4",
+    "socketIoClientVersion": "4.8.4",
+    "nodeAbi": "137",
+    "platform": "linux",
+    "arch": "x64",
+    "cpuModel": "Intel(R) Xeon(R) 6975P-C",
+    "cpuCount": 4,
+    "totalMemoryBytes": 16464277504
+  },
+  "parameters": {
+    "payloadSizes": [
+      64,
+      1024,
+      16384,
+      32768
+    ],
+    "payloadCeilingBytes": 32768,
+    "messages": 200000,
+    "repeats": 3,
+    "warmupRepeatsDiscarded": 1,
+    "measuredSamplesPerConfiguration": 3,
+    "timeoutMs": 120000,
+    "implementations": [
+      "ws",
+      "ventiws",
+      "ventiws-engine",
+      "uWebSockets.js",
+      "socket.io"
+    ],
+    "gateBaseline": "ws",
+    "gateCandidate": "ventiws",
+    "gateMinimumRatio": 0.9,
+    "wireBytesBasis": "payload-only"
+  },
+  "configurations": [
+    {
+      "configuration": "64B",
+      "payloadBytes": 64,
+      "messages": 200000,
+      "legs": {
+        "ws": {
+          "samples": [
+            1.789501791,
+            1.788483864,
+            1.7928801369999998
+          ],
+          "medianSeconds": 1.789501791,
+          "medianRoundTripsPerSecond": 111763,
+          "medianWireBytesPerSecond": 14305658,
+          "medianCpuSeconds": 1.921777,
+          "medianPeakRssBytes": 106913792,
+          "spread": 0.0024567022073462594,
+          "reason": null
+        },
+        "ventiws": {
+          "samples": [
+            2.0908919019999996,
+            2.1060279850000003,
+            2.080742615
+          ],
+          "medianSeconds": 2.0908919019999996,
+          "medianRoundTripsPerSecond": 95653,
+          "medianWireBytesPerSecond": 12243579,
+          "medianCpuSeconds": 2.229066,
+          "medianPeakRssBytes": 108724224,
+          "spread": 0.01209310245824473,
+          "reason": null
+        },
+        "ventiws-engine": {
+          "samples": [
+            8.573860657,
+            8.048196739,
+            7.932738673
+          ],
+          "medianSeconds": 8.048196739,
+          "medianRoundTripsPerSecond": 24850,
+          "medianWireBytesPerSecond": 3180837,
+          "medianCpuSeconds": 8.285723,
+          "medianPeakRssBytes": 189976576,
+          "spread": 0.0796603270013577,
+          "reason": null
+        },
+        "uWebSockets.js": {
+          "samples": [
+            1.5485303209999999,
+            1.5202668670000001,
+            1.533832224
+          ],
+          "medianSeconds": 1.533832224,
+          "medianRoundTripsPerSecond": 130392,
+          "medianWireBytesPerSecond": 16690222,
+          "medianCpuSeconds": 1.624322,
+          "medianPeakRssBytes": 106840064,
+          "spread": 0.018426692018696136,
+          "reason": null
+        },
+        "socket.io": {
+          "samples": [
+            5.922974261,
+            5.951573658999999,
+            5.866603214
+          ],
+          "medianSeconds": 5.922974261,
+          "medianRoundTripsPerSecond": 33767,
+          "medianWireBytesPerSecond": 4322153,
+          "medianCpuSeconds": 6.166829,
+          "medianPeakRssBytes": 141209600,
+          "spread": 0.014345908196746566,
+          "reason": null
+        }
+      }
+    },
+    {
+      "configuration": "1024B",
+      "payloadBytes": 1024,
+      "messages": 200000,
+      "legs": {
+        "ws": {
+          "samples": [
+            2.24923596,
+            2.269810564,
+            2.2508088949999996
+          ],
+          "medianSeconds": 2.2508088949999996,
+          "medianRoundTripsPerSecond": 88857,
+          "medianWireBytesPerSecond": 181979021,
+          "medianCpuSeconds": 2.428232,
+          "medianPeakRssBytes": 105992192,
+          "spread": 0.009140982180097575,
+          "reason": null
+        },
+        "ventiws": {
+          "samples": [
+            2.523282644,
+            2.489461672,
+            2.518660359
+          ],
+          "medianSeconds": 2.518660359,
+          "medianRoundTripsPerSecond": 79407,
+          "medianWireBytesPerSecond": 162626135,
+          "medianCpuSeconds": 2.686793,
+          "medianPeakRssBytes": 109318144,
+          "spread": 0.013428159092251788,
+          "reason": null
+        },
+        "ventiws-engine": {
+          "samples": [
+            9.094749384,
+            8.613679898000001,
+            8.653222158
+          ],
+          "medianSeconds": 8.653222158,
+          "medianRoundTripsPerSecond": 23113,
+          "medianWireBytesPerSecond": 47334969,
+          "medianCpuSeconds": 8.897085,
+          "medianPeakRssBytes": 196030464,
+          "spread": 0.055594260405673855,
+          "reason": null
+        },
+        "uWebSockets.js": {
+          "samples": [
+            1.8272233610000002,
+            1.793118532,
+            1.823231705
+          ],
+          "medianSeconds": 1.823231705,
+          "medianRoundTripsPerSecond": 109695,
+          "medianWireBytesPerSecond": 224656032,
+          "medianCpuSeconds": 1.946725,
+          "medianPeakRssBytes": 109158400,
+          "spread": 0.018705702027049884,
+          "reason": null
+        },
+        "socket.io": {
+          "samples": [
+            6.298776591,
+            6.311180199000001,
+            6.3018232880000005
+          ],
+          "medianSeconds": 6.3018232880000005,
+          "medianRoundTripsPerSecond": 31737,
+          "medianWireBytesPerSecond": 64997062,
+          "medianCpuSeconds": 6.588665,
+          "medianPeakRssBytes": 114847744,
+          "spread": 0.001968257031837055,
+          "reason": null
+        }
+      }
+    },
+    {
+      "configuration": "16384B",
+      "payloadBytes": 16384,
+      "messages": 200000,
+      "legs": {
+        "ws": {
+          "samples": [
+            8.707152183,
+            8.658039873000002,
+            8.745488397
+          ],
+          "medianSeconds": 8.707152183,
+          "medianRoundTripsPerSecond": 22970,
+          "medianWireBytesPerSecond": 752668595,
+          "medianCpuSeconds": 8.964918,
+          "medianPeakRssBytes": 143659008,
+          "spread": 0.010043297987915636,
+          "reason": null
+        },
+        "ventiws": {
+          "samples": [
+            6.959287833,
+            7.0044762700000005,
+            7.067524023999999
+          ],
+          "medianSeconds": 7.0044762700000005,
+          "medianRoundTripsPerSecond": 28553,
+          "medianWireBytesPerSecond": 935630267,
+          "medianCpuSeconds": 7.245317,
+          "medianPeakRssBytes": 121597952,
+          "spread": 0.015452431677664703,
+          "reason": null
+        },
+        "ventiws-engine": {
+          "samples": [
+            15.977542575,
+            16.178844756,
+            15.812936333
+          ],
+          "medianSeconds": 15.977542575,
+          "medianRoundTripsPerSecond": 12518,
+          "medianWireBytesPerSecond": 410175718,
+          "medianCpuSeconds": 16.169766,
+          "medianPeakRssBytes": 225771520,
+          "spread": 0.02290142062099938,
+          "reason": null
+        },
+        "uWebSockets.js": {
+          "samples": [
+            5.879108781,
+            5.991674043,
+            5.989047522000001
+          ],
+          "medianSeconds": 5.989047522000001,
+          "medianRoundTripsPerSecond": 33394,
+          "medianWireBytesPerSecond": 1094264151,
+          "medianCpuSeconds": 6.208424,
+          "medianPeakRssBytes": 167321600,
+          "spread": 0.01879518597681942,
+          "reason": null
+        },
+        "socket.io": {
+          "samples": [
+            12.887882703999999,
+            12.96638349,
+            12.814088295
+          ],
+          "medianSeconds": 12.887882703999999,
+          "medianRoundTripsPerSecond": 15518,
+          "medianWireBytesPerSecond": 508508663,
+          "medianCpuSeconds": 13.195876,
+          "medianPeakRssBytes": 123305984,
+          "spread": 0.011816929009815782,
+          "reason": null
+        }
+      }
+    },
+    {
+      "configuration": "32768B",
+      "payloadBytes": 32768,
+      "messages": 200000,
+      "legs": {
+        "ws": {
+          "samples": [
+            16.340649885,
+            16.587115715,
+            16.289562559
+          ],
+          "medianSeconds": 16.340649885,
+          "medianRoundTripsPerSecond": 12239,
+          "medianWireBytesPerSecond": 802122320,
+          "medianCpuSeconds": 18.765102,
+          "medianPeakRssBytes": 172507136,
+          "spread": 0.01820938323102682,
+          "reason": null
+        },
+        "ventiws": {
+          "samples": [
+            11.661742821,
+            12.087785662,
+            11.959228428000001
+          ],
+          "medianSeconds": 11.959228428000001,
+          "medianRoundTripsPerSecond": 16723,
+          "medianWireBytesPerSecond": 1095990438,
+          "medianCpuSeconds": 12.291272,
+          "medianPeakRssBytes": 123101184,
+          "spread": 0.035624609360459254,
+          "reason": null
+        },
+        "ventiws-engine": {
+          "samples": [
+            24.612825829,
+            25.463190045,
+            25.685708880000004
+          ],
+          "medianSeconds": 25.463190045,
+          "medianRoundTripsPerSecond": 7854,
+          "medianWireBytesPerSecond": 514750900,
+          "medianCpuSeconds": 27.786844,
+          "medianPeakRssBytes": 252559360,
+          "spread": 0.04213466769497243,
+          "reason": null
+        },
+        "uWebSockets.js": {
+          "samples": [
+            10.672721995,
+            11.336639117,
+            10.884027281
+          ],
+          "medianSeconds": 10.884027281,
+          "medianRoundTripsPerSecond": 18376,
+          "medianWireBytesPerSecond": 1204260120,
+          "medianCpuSeconds": 12.794965,
+          "medianPeakRssBytes": 172277760,
+          "spread": 0.06099921516725578,
+          "reason": null
+        },
+        "socket.io": {
+          "samples": [
+            20.449506595,
+            20.229650656,
+            20.325161931
+          ],
+          "medianSeconds": 20.325161931,
+          "medianRoundTripsPerSecond": 9840,
+          "medianWireBytesPerSecond": 644875551,
+          "medianCpuSeconds": 20.650932,
+          "medianPeakRssBytes": 138866688,
+          "spread": 0.010816934189570889,
+          "reason": null
+        }
+      }
+    }
+  ],
+  "gate": {
+    "failed": true,
+    "lines": [
+      "FAIL        64B: 0.856 of ws is below 0.9",
+      "FAIL        1024B: 0.894 of ws is below 0.9",
+      "pass        16384B: 1.243 of ws",
+      "pass        32768B: 1.366 of ws"
+    ]
+  }
+}
