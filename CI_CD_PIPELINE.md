@@ -12,7 +12,7 @@ no memory or security defect remains.
 | Workflow       | Jobs                                                      | Triggers                                                                                                  | Gates on                                                                                     |
 | -------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | `ts-lint.yml`  | TypeScript and formatting                                 | push and pull request to `main` on a JS/TS or config path, manual                                         | `pnpm lint`, `pnpm format:check`, `pnpm typecheck`                                           |
-| `zig-lint.yml` | Zig formatting                                            | push and pull request on `**.zig`, `build.zig`, `build.zig.zon`, `.github/workflows/zig-lint.yml`, manual | `zig fmt --check --exclude zig-pkg src build.zig`                                            |
+| `zig-lint.yml` | Zig formatting                                            | push and pull request on `**.zig`, `build.zig`, `build.zig.zon`, `.github/workflows/zig-lint.yml`, manual | `zig fmt --check --exclude zig-pkg src tests build.zig engine_tests.zig`                     |
 | `nix-lint.yml` | Nix formatting                                            | push and pull request on `**.nix`, `flake.lock`, `.github/workflows/nix-lint.yml`, manual                 | `nix fmt -- --check` over tracked `.nix` files except `.zon.nix`                             |
 | `ts-test.yml`  | Unit and boundary tests                                   | push and pull request to `main` on a JS/TS or config path, manual                                         | `pnpm build:binding`, then `tests/protocol` and `tests/compat/options`                       |
 | `zig-test.yml` | Zig unit tests, Binding lifecycle tests                   | push and pull request on Zig, `src/`, `tests/`, `scripts/`, or config/manifest paths, manual              | `zig build test --summary all`; `pnpm build:binding`, `tsdown`, `typecheck:dist`, full suite |
@@ -22,9 +22,9 @@ no memory or security defect remains.
 | `publish.yml`  | Platform build matrix, publish to npm, repair latest tags | a `v*` tag or manual version dispatch                                                                     | every platform builds and its addon loads and round-trips frames on tag pushes               |
 
 Every gating workflow runs on `ubuntu-24.04`. Node is `node@24.22.1`, pnpm is
-`12.4.2` through `pnpm/setup@v2`, Zig is `0.16.0` through
+`12.4.2` through `pnpm/setup@v2`, Zig is `0.17.1` through
 `mlugg/setup-zig@v2`, and `nix-lint.yml` installs neither. The musl publish job
-runs in a `node:24-alpine` container and installs Zig 0.16.0 and pnpm 12.4.2
+runs in a `node:24-alpine` container and installs Zig 0.17.1 and pnpm 12.4.2
 directly. The pnpm store is cached; the jobs that build the addon cache
 `.zig-cache` and `zig-pkg` under a key hashing `build.zig`, `build.zig.zon`, and
 `src/builds/**`, so a change to any of those is a cold build.
@@ -54,22 +54,20 @@ dist-tag recovery are in [CONTRIBUTE.md](CONTRIBUTE.md#releasing).
 One runner per platform, each native for the platform it builds. That is a
 constraint rather than a preference. Zig's distribution carries no Apple SDK, so
 a `darwin` target built anywhere else fails at link. The release path builds only
-the codec addon (`-Dengine-addon=false`): it links `zslay` and a direct libdeflate
-built for the host target, not the engine's BoringSSL, lsquic, or zlib. A cross
-build would still put host-targeted libdeflate SIMD into another platform's
-binary, a failure a green pipeline cannot catch. `-Dnpm-platform` narrows the
-graph to the one target the runner owns.
+the codec addon (`-Dengine-addon=false`): it links Tachyon and its transitive
+`zslay`, not the development engine route, and carries no C TLS, QUIC, or
+compression library. `-Dnpm-platform` narrows the graph to the one target the
+runner owns.
 
 `ubuntu-24.04-arm` is free on a public repository and hard-fails the workflow on
 a private one, so going private silently loses a published platform.
 `node:24-alpine` already carries a Node the JavaScript actions can run, which a
 bare `alpine` image does not.
 
-There is no `win32-x64` row. `napi_zig` 0.3.1 asks for `x86_64-windows-none`, an
-ABI-less target with no `ws2_32` to link, so no Windows addon can be built on any
-runner. It returns either with an in-repo compile step that asks for
-`x86_64-windows-gnu` or with a fixed upstream release, and
-`src/builds/platforms.zig` is where the reason is recorded.
+There is no `win32-x64` row. The pinned `napi-zig` asks for
+`x86_64-windows-none`, an ABI-less target with no `ws2_32` to link, so no
+Windows addon can be built on any runner. `src/builds/platforms.zig` records
+the reason.
 
 Each shard runs `pnpm exec vitest run --no-file-parallelism
 tests/binding/addon.test.ts tests/binding/codec` against the addon it just
@@ -85,10 +83,10 @@ engine, the addon ABI, or the loader can be merged and still ship a broken
 release, because nothing in the gating matrix runs a second platform.
 
 It also cannot publish a Windows package, for the same reason it has no
-`win32-x64` row. That is a packaging gap on top of a runtime one: the vendored
-`xev` event loop fails `accept` and `read` with `error.Unexpected` on Windows, so
-the engine binds and then cannot serve. Everything that does not open a socket
-passes there, which is what the release smoke test is scoped to.
+`win32-x64` row. That is a packaging gap on top of a runtime one: Tachyon's
+engine route is only runtime-tested on Linux, and no Windows artifact is built
+or tested. The release smoke test stays limited to loading and framing on the
+native platform runners.
 
 ## Publishing
 
@@ -153,8 +151,9 @@ neither Zig nor the addon; coverage is `zig-test.yml`'s job.
 
 `zig-test.yml` splits into two:
 
-- `unit` runs `zig build test --summary all`, which compiles
-  `src/engine_tests.zig` and the per-module suites under `src/engine-tests/`.
+- `unit` runs `zig build test --summary all`, which compiles the root
+  `engine_tests.zig` and the per-module suites under
+  `tests/{channel,codec,ffi,server,socket}/**` through `tests/root.zig`.
 - `binding` runs `pnpm build:binding`, then `pnpm exec tsdown && pnpm run
   typecheck:dist` to check the built declarations through the `exports` map, then
   `pnpm exec vitest run --no-file-parallelism` for the whole suite. The suites
@@ -244,20 +243,20 @@ what each leg isolates, how to read the table, and how to cite a number.
 
 Every job that builds the addon is dominated by that build, not by the tests it
 runs. The Zig cache key hashes `build.zig`, `build.zig.zon`, and `src/builds/**`,
-so a change to any of those with no usable prefix restore compiles BoringSSL,
-lsquic, libdeflate, and zlib from source, which is minutes on its own. Against a
-warm cache the build is seconds.
+so a change to any of those with no usable prefix restore rebuilds Tachyon,
+`zslay`, and `napi-zig` from source and dominates the job. Against a warm cache
+the build is seconds.
 
-| Job            | Most expensive step                                      |
-| -------------- | -------------------------------------------------------- |
-| `ts-lint.yml`  | `pnpm typecheck`, two full `tsc` programs                |
-| `ts-test.yml`  | the addon build, on a cold Zig cache                     |
-| `zig-test.yml` | the addon build, on a cold Zig cache                     |
-| `autobahn.yml` | the public build; the suite itself is seconds            |
-| `perf.yml`     | `pnpm build`, addon plus bundle plus dts                 |
-| `zig-lint.yml` | `zig fmt --check` over `src` and `build.zig`             |
-| `nix-lint.yml` | the Nix install, once per runner                         |
-| `publish.yml`  | the platform builds, one per target, on a cold Zig cache |
+| Job            | Most expensive step                                                        |
+| -------------- | -------------------------------------------------------------------------- |
+| `ts-lint.yml`  | `pnpm typecheck`, two full `tsc` programs                                  |
+| `ts-test.yml`  | the addon build, on a cold Zig cache                                       |
+| `zig-test.yml` | the addon build, on a cold Zig cache                                       |
+| `autobahn.yml` | the public build; the suite itself is seconds                              |
+| `perf.yml`     | `pnpm build`, addon plus bundle plus dts                                   |
+| `zig-lint.yml` | `zig fmt --check` over `src`, `tests`, `build.zig`, and `engine_tests.zig` |
+| `nix-lint.yml` | the Nix install, once per runner                                           |
+| `publish.yml`  | the platform builds, one per target, on a cold Zig cache                   |
 
 `autobahn.yml` sets `timeout-minutes: 60` for the cold build path, and the
 action's suite timeout is 1500 seconds; `perf.yml` sets `45`. The rest use the
@@ -268,7 +267,7 @@ default and finish in a couple of minutes.
 | Workflow       | Local equivalent                                                                                                                                             |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `ts-lint.yml`  | `pnpm lint && pnpm format:check && pnpm typecheck`                                                                                                           |
-| `zig-lint.yml` | `zig fmt --check --exclude zig-pkg src build.zig`                                                                                                            |
+| `zig-lint.yml` | `zig fmt --check --exclude zig-pkg src tests build.zig engine_tests.zig`                                                                                     |
 | `nix-lint.yml` | `nix fmt -- --check $(git ls-files '*.nix' \| grep -v '\.zon\.nix$')`                                                                                        |
 | `ts-test.yml`  | `pnpm build:binding && pnpm exec vitest run tests/protocol tests/compat/options`                                                                             |
 | `zig-test.yml` | `zig build test --summary all && pnpm test`                                                                                                                  |
@@ -289,12 +288,11 @@ and `pnpm typecheck` and `pnpm test` for staged TypeScript files. The
 - Any gating workflow on a platform other than `ubuntu-24.04`.
   `publish.yml` builds and smoke-tests a second platform, but only on its own
   schedule: a pull request is gated on Linux alone.
-- WebSocket traffic on Windows, and the suite files that open a socket. The
-  vendored `xev` event loop completes `accept` and `read` with
-  `error.Unexpected` on Windows, so the engine binds and then resets the peer.
-  This is true of `main` as well, so a Windows checkout cannot run `pnpm test`
-  green; `zig build test` and the suites that do not open a socket do pass
-  there.
+- WebSocket traffic on Windows, and the suite files that open a socket. No
+  Windows binding is built or published: upstream `napi-zig`'s Windows target is
+  ABI-less (`x86_64-windows-none`) with no `ws2_32` to link, and Tachyon's
+  engine route is only runtime-tested on Linux. Treat Windows as unsupported
+  rather than a gate-tested platform.
 - `linux-arm64-musl`, `linux-arm-gnu`, `linux-arm-musl`, `freebsd-x64`,
   `android-arm64`, and every Windows triple. A published ventiws ships five
   platform packages and the loader names those five, so a host outside them

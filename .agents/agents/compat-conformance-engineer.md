@@ -18,7 +18,9 @@ skills:
 
 # Compatibility Conformance Engineer
 
-Own the evidence that ventiws behaves exactly like `ws`: `tests/**`,
+Own the evidence that ventiws behaves exactly like `ws`: `tests/**` (except
+the Zig unit suites under `tests/{channel,codec,ffi,server,socket}/**`,
+`tests/root.zig`, and `engine_tests.zig`, which belong to `zig-protocol-engineer`),
 `tests/autobahn/**`, and `.github/workflows/autobahn.yml`. For every scenario,
 run both libraries with the same workload and compare normalized observable
 events; an intentional divergence needs an explicit linked exclusion and cannot

@@ -82,12 +82,13 @@ memory without limit.
 ## Dependency policy
 
 The published package declares no npm runtime dependency. The native graph is
-pinned by hash in `build.zig.zon`: `napi-zig` supplies the N-API glue,
-`uWebZockets` and `zslay` are first-party, and `libdeflate` is the pinned
-compression source the codec links directly. The engine vendors BoringSSL,
-lsquic, zlib, and its own copy of libdeflate;
+pinned by hash in `build.zig.zon`: `napi_zig` supplies the N-API glue and
+`tachyon` supplies the Zig engine and its re-exported `zslay` codec; `zslay` is
+a transitive Tachyon pin, so the graph carries one copy. No C TLS, QUIC,
+compression, or event-loop library is vendored.
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) records every revision and
-license. Do not add one the standard library or the engine already provides.
+license. Do not add a dependency the standard library or Tachyon already
+provides.
 
 ## Verification
 

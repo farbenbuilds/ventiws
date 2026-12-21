@@ -1,6 +1,6 @@
 # ADR 0001: the transport stays on Node, the framing moves to Zig
 
-- Status: accepted
+- Status: accepted; amended by [ADR 0004](0004-tachyon-native-engine.md)
 - Date: 2026-09-27
 - Decides: which layer owns the socket, and which layer owns RFC 6455 framing
 - Affects: `src/compat/server/**`, `src/compat/socket/**`, `src/engine/**`,

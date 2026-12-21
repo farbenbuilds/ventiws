@@ -47,12 +47,12 @@ write user-global Antigravity MCP configuration.
 | `developer`                   | Implementation coordination and cross-cutting slices; root and agent docs            | Assigned slice; root/agent docs when scoped                                                                                                                                                                                                                   |
 | `reviewer`                    | Read-only independent quality gate                                                   | Any changed file; no edits                                                                                                                                                                                                                                    |
 | `integrator`                  | Orchestration, finding routing, final verification, authorized wiki publishing       | Affected paths through owners                                                                                                                                                                                                                                 |
-| `compat-conformance-engineer` | vitest suite, `ws` behavioral conformance, boundary lifetimes, Autobahn reporting    | `tests/**`, `.github/workflows/autobahn.yml`                                                                                                                                                                                                                  |
+| `compat-conformance-engineer` | vitest suite, `ws` behavioral conformance, boundary lifetimes, Autobahn reporting    | `tests/**` except the Zig unit suites owned by `zig-protocol-engineer`, `.github/workflows/autobahn.yml`                                                                                                                                                      |
 | `dod-performance-engineer`    | Data layout, bounded queues, hot paths, benchmark evidence and performance baselines | `bench/**`, `docs/addon-size.md`, `docs/performance.md`, performance-focused engine layout slices                                                                                                                                                             |
 | `napi-bridge-engineer`        | `napi-zig` ABI, addon loading, build graph, packaging, lockfiles, CI except Autobahn | `build.zig`, `build.zig.zon`, generated `.zon.*`, `flake.nix`, `flake.lock`, `package.json`, lockfile, `.github/workflows/**` except `autobahn.yml`, `scripts/build-bindings.mjs`, `src/builds/**`, `src/lib.zig`, `src/binding/**`, `src/engine_exports.zig` |
 | `refactor-auditor`            | Read-only anti-OOP, size, comment-budget, naming, control-flow, and dependency audit | Any changed file; no edits                                                                                                                                                                                                                                    |
 | `ts-api-architect`            | `ws`-compatible TypeScript surface, public types, options, events, examples          | `src/compat/**`, `src/types/**`, `src/protocol/**`, `src/index.ts`, `examples/**`, `examples/README.md`                                                                                                                                                       |
-| `zig-protocol-engineer`       | RFC 6455 protocol semantics in Zig and engine test suites                            | `src/engine/**`, `src/engine_tests.zig`, `src/engine-tests/**`                                                                                                                                                                                                |
+| `zig-protocol-engineer`       | RFC 6455 protocol semantics in Zig and engine test suites                            | `src/engine/**`, `engine_tests.zig`, `tests/root.zig`, `tests/{channel,codec,ffi,server,socket}/**`                                                                                                                                                           |
 
 ## Delivery rules
 
@@ -142,5 +142,6 @@ pnpm exec lefthook run pre-commit --all-files
 
 Implementation changes also require the commands in `AGENTS.md` and
 `CONTRIBUTE.md`, including the focused failing test first, `pnpm test`,
-`pnpm typecheck`, `zig build test`, and `zig fmt --check --exclude zig-pkg src build.zig`
-when Zig or addon code changes.
+`pnpm typecheck`, `zig build test`, and
+`zig fmt --check --exclude zig-pkg src tests build.zig engine_tests.zig` when
+Zig or addon code changes.

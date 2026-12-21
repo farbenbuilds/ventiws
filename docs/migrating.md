@@ -53,36 +53,34 @@ import { engineLimits } from "ventiws";
 console.log(engineLimits().messageBytes); // 65536
 ```
 
-Raising it is a one-line change, at roughly 22 MB per live server, because the
-message slab, the write queue, the RFC 7692 scratch, the cluster inbox, and both
-staging rings all scale with it. [COMPATIBILITY.md](../COMPATIBILITY.md#engine-capacity-limits)
-records the measurement.
+Raising it scales every connection's fixed message, frame, and deflate buffers
+plus both staging rings, so it is a compiled memory decision.
+[COMPATIBILITY.md](../COMPATIBILITY.md#engine-capacity-limits) records the
+constraints and capacity model.
 
-### `perMessageDeflate` is on, with one deliberate difference
+### `perMessageDeflate` is on for every RFC 7692 window
 
-Compression works on both routes, negotiated with `ws`'s own rules, over the pinned
-engine's libdeflate. Two things differ, and both are about the compressor being
-one-shot rather than a streaming zlib; the third point below used to differ and now
-matches `ws`:
+Compression works on both routes, negotiated with `ws`'s own rules, over
+Tachyon's native DEFLATE codec. The public negotiation answers every legal
+window 8..15 and echoes `server_max_window_bits` in 8..15: Tachyon emits stored
+blocks for 8..14 and uses Zig's std raw compressor at 15, so a
+`server_max_window_bits` below 15 is accepted and answered. `ws` answers it
+too but compresses at 15 regardless; Tachyon actually uses the negotiated
+window. A `client_max_window_bits` at any legal value is **accepted** per RFC
+7692 section 7.1.1.2, as is a valueless offer when the server names no window.
+
+Two things still differ, and both come from the codec treating each message as
+an independent payload rather than a streaming zlib session:
 
 - Both directions always answer `server_no_context_takeover; client_no_context_takeover`.
-  Carrying a deflate window between messages needs a streaming compressor. Declining is
-  always legal and costs compression ratio, not correctness, and it means a message
-  never depends on the one before it.
-- A `server_max_window_bits` below 15 is **declined during negotiation**, which for a
-  client means the handshake is refused. This is the only difference from `ws` left in the
-  module: `ws` accepts one, answers it, and then compresses at 15 regardless, so its
-  header claims a window the stream does not use. Declining is the honest reading, and
-  answering it would mean compressing with a different window than the one agreed, which
-  the peer's inflater would reject mid-message.
-- A `client_max_window_bits` at any legal value is **accepted**. In a client offer it is
-  the window the client will compress with, not a limit on this server (RFC 7692 section
-  7.1.1.2), and the inflater reads the window out of the stream, so a 10-bit client is
-  fine to serve. `ws` agrees, and ventiws used to refuse it with a bare 400.
-
-A message you send in fragments goes out uncompressed, for the same reason: RFC 7692
-needs a sync flush at each fragment boundary. Messages you _receive_ fragmented and
-compressed are read correctly, so interoperability is unaffected in both directions.
+  Context takeover is declined in both directions, as the client also refuses a
+  response that omits `server_no_context_takeover`. Declining is always legal
+  and costs compression ratio, not correctness, and it means a message never
+  depends on the one before it.
+- A message you send in fragments goes out uncompressed, for the same reason:
+  RFC 7692 needs a sync flush at each fragment boundary. Messages you _receive_
+  fragmented and compressed are read correctly, so interoperability is
+  unaffected in both directions.
 
 ## What is deliberately different
 

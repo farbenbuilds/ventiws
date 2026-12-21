@@ -106,7 +106,7 @@ a consumer rather than omitting it.
 
 ## Examples
 
-Both abbreviated from real commits, `76d3257` and `a2217a8`:
+The first is abbreviated from a real commit (`76d3257`):
 
 ```text
 fix(compat): finishRequest and generateMask, two options that did nothing
@@ -118,12 +118,15 @@ unconditionally, so a caller adding a last-moment signature header got no header
 and no error.
 ```
 
-```text
-perf(engine): mask and deflate through the engine, not around it
+The second shows the same shape for an engine change:
 
-The codec route masked with zslay.frame.mask, a word-at-a-time loop, while
-uWebZockets.websocket_mask -- the mask the engine route itself uses -- is
-exported from the same engine and picks a 16-byte vector path on x86 and NEON.
+```text
+feat(engine): migrate the native addon to Tachyon
+
+The engine now builds on the first-party Tachyon codec and split connection
+layer, with negotiated RFC 7692 windows carried through the codec ABI and the
+Zig suites under the root tests tree. The pin graph drops the vendored C and
+TLS/QUIC libraries, so both addons build from one Zig dependency.
 ```
 
 The contribution process is in [CONTRIBUTE.md](../CONTRIBUTE.md).

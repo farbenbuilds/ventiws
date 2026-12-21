@@ -25,7 +25,7 @@ current train, or starts the next patch's train after a stable version. See
 - [ ] This change preserves `ws` behavior for the affected surface.
 - [ ] Any intentional divergence from `ws` is documented here with a linked
       issue and rationale.
-- [ ] No new runtime dependency was added beyond `napi-zig` and `uWebZockets`.
+- [ ] No new runtime dependency was added beyond `tachyon` and `napi-zig`.
 
 ## Checklist
 
@@ -40,7 +40,7 @@ current train, or starts the next patch's train after a stable version. See
 - [ ] `pnpm test` passes.
 - [ ] `pnpm exec lefthook run pre-commit --all-files` passes.
 - [ ] `pnpm build` produces the bundle and declarations.
-- [ ] `zig fmt --check --exclude zig-pkg src build.zig` passes for Zig changes.
+- [ ] `zig fmt --check --exclude zig-pkg src tests build.zig engine_tests.zig` passes for Zig changes.
 - [ ] Boundary changes cover payload retention, buffer copying, exactly-once
       `close`, stale handles, and capacity exhaustion.
 - [ ] `ws` conformance tests pass for compatibility changes.

@@ -1,8 +1,9 @@
 # AGENTS.md
 
 ventiws is a pre-alpha Node.js native addon: a drop-in `ws` replacement whose
-protocol engine is µWebZockets, reached through `napi-zig`. TypeScript owns the
-public surface and types; Zig owns engine parsing, buffers, and backpressure.
+protocol engine is the first-party Tachyon Zig engine, reached through
+`napi-zig`. TypeScript owns the public surface and types; Zig owns engine
+parsing, buffers, and backpressure.
 
 This file owns the canonical rules for every coding agent and the current
 commands. Human guides are documented separately; link to them instead of
@@ -22,7 +23,7 @@ restating them.
 | Roster, ownership, and handoffs                 | [AGENT_DIRECTORY.md](AGENT_DIRECTORY.md)         |
 | Installed skills and routing                    | [SKILL.md](SKILL.md)                             |
 | License obligations                             | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) |
-| Fork provenance                                 | [docs/forks.md](docs/forks.md)                   |
+| Dependency pins and forks                       | [docs/forks.md](docs/forks.md)                   |
 
 When prose and the tree disagree, `package.json`, `tsconfig.json`,
 `flake.nix`, and `src/` are authoritative. Root guides and `docs/**` are owned
@@ -34,42 +35,45 @@ by the documentation developer; route changes there through that owner.
 and a development engine addon through `napi_zig.addLib`. `src/lib.zig` exposes
 the codec and engine status functions; `src/binding/**` resolves the addons;
 `src/compat/**`, `src/types/**`, and `src/protocol/**` own the public `ws`
-surface; `src/engine/**` and `src/engine-tests/**` own the Zig engine; and
-`src/logging/**` is reached through the `ventiws/logging` subpath. See
-[CODEBASE.md](CODEBASE.md) for the full module map rather than duplicating it
-here.
+surface; `src/engine/**` owns the Tachyon-backed Zig engine; the root `tests/`
+Zig suites (`tests/{channel,codec,ffi,server,socket}/**`, aggregated by
+`tests/root.zig` and entered through `engine_tests.zig`) own the Zig unit
+tests; and `src/logging/**` is reached through the `ventiws/logging` subpath.
+See [CODEBASE.md](CODEBASE.md) for the full module map rather than duplicating
+it here.
 
 `pnpm lint` runs Oxlint with the vendored anti-slop rules plus
 `scripts/check-conventions.mjs`, which enforces the line, comment, naming, and
 emoji budgets. The pinned `ws` and `@types/ws` devDependencies back the
 conformance suite in `tests/conformance/`.
 
-The current flake remains the build toolchain; `zig-0-17` and
-`zig-tiger-style` are installed from `zigcc/skills` through the pinned skills
-CLI for the Zig 0.17 transition until the native PR merges.
+The current flake pins Zig 0.17.1 from zig-overlay on `nixos-unstable` and
+remains the build toolchain; `zig-0-17` and `zig-tiger-style` are installed
+from `zigcc/skills` through the pinned skills CLI for the Zig 0.17 transition
+documented by the native PR.
 
 ## Commands
 
 Use pnpm, not direct binaries. The shell normally runs inside `nix develop`
 (musl hosts: `nix develop .#musl`; `.envrc` selects it under direnv).
 
-| Task                   | Command                                           |
-| ---------------------- | ------------------------------------------------- |
-| Environment            | `nix develop`                                     |
-| Install                | `pnpm install`                                    |
-| Build addon and bundle | `pnpm build`                                      |
-| Build addon only       | `pnpm build:binding`                              |
-| Watch bundle           | `pnpm dev`                                        |
-| Lint                   | `pnpm lint` (`pnpm lint:fix` to fix)              |
-| Format check           | `pnpm format:check` (`pnpm format` to write)      |
-| All tests              | `pnpm test` (rebuilds the binding first)          |
-| Watch tests            | `pnpm test:watch`                                 |
-| Single test            | `pnpm exec vitest run tests/<file>.test.ts`       |
-| Typecheck              | `pnpm typecheck` (`typecheck:dist` after build)   |
-| Zig unit tests         | `zig build test`                                  |
-| Zig formatting         | `zig fmt --check --exclude zig-pkg src build.zig` |
-| All hooks              | `pnpm exec lefthook run pre-commit --all-files`   |
-| Graphify parity        | `sh scripts/check_graphify_integrations.sh`       |
+| Task                   | Command                                                                  |
+| ---------------------- | ------------------------------------------------------------------------ |
+| Environment            | `nix develop`                                                            |
+| Install                | `pnpm install`                                                           |
+| Build addon and bundle | `pnpm build`                                                             |
+| Build addon only       | `pnpm build:binding`                                                     |
+| Watch bundle           | `pnpm dev`                                                               |
+| Lint                   | `pnpm lint` (`pnpm lint:fix` to fix)                                     |
+| Format check           | `pnpm format:check` (`pnpm format` to write)                             |
+| All tests              | `pnpm test` (rebuilds the binding first)                                 |
+| Watch tests            | `pnpm test:watch`                                                        |
+| Single test            | `pnpm exec vitest run tests/<file>.test.ts`                              |
+| Typecheck              | `pnpm typecheck` (`typecheck:dist` after build)                          |
+| Zig unit tests         | `zig build test`                                                         |
+| Zig formatting         | `zig fmt --check --exclude zig-pkg src tests build.zig engine_tests.zig` |
+| All hooks              | `pnpm exec lefthook run pre-commit --all-files`                          |
+| Graphify parity        | `sh scripts/check_graphify_integrations.sh`                              |
 
 Build caches and pinned packages live in `.zig-cache/` and `zig-pkg/`; do not
 delete them casually. Cross-compile with `zig build -Dtarget=<triple>`.
@@ -84,10 +88,11 @@ delete them casually. Cross-compile with `zig build -Dtarget=<triple>`.
   [CODING_CONVENTION.md](CODING_CONVENTION.md) owns the full budget.
 - Naming: TS files `kebab-case`, TS identifiers `camelCase`; Zig files,
   functions, and variables `snake_case`; Zig types `PascalCase`.
-- Published runtime dependencies are limited to `napi-zig` and `uWebZockets`;
-  `ws` is a devDependency and compatibility contract only.
-- Never edit `zig-pkg/**` or generated `.d.ts` output. First-party fork changes
-  are documented in [docs/forks.md](docs/forks.md).
+- Native runtime pins are limited to `tachyon` and `napi_zig`; Tachyon supplies
+  the transitive `zslay` codec. `ws` is a devDependency and compatibility
+  contract only.
+- Never edit `zig-pkg/**` or generated `.d.ts` output. Dependency pins and any
+  first-party fork changes are documented in [docs/forks.md](docs/forks.md).
 - Hot paths allocate nothing; peer-controlled lengths are bounded and capped.
 - No emojis in code, docs, issue forms, or commit messages.
 - Tests first: load `test-driven-development` before behavior changes; add or

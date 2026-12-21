@@ -100,10 +100,10 @@ when a staged control record cannot cross the engine's publish topic, mapped thr
 
 ## Environment variables
 
-| Variable               | Effect in `ws`                                               | ventiws                                         | Status        |
-| ---------------------- | ------------------------------------------------------------ | ----------------------------------------------- | ------------- |
-| `WS_NO_BUFFER_UTIL`    | Guards `require("bufferutil")` in `ws/lib/buffer-util.js`    | Masking is `zslay.frame.mask` in the codec      | `unreachable` |
-| `WS_NO_UTF_8_VALIDATE` | Guards `require("utf-8-validate")` in `ws/lib/validation.js` | UTF-8 validation is `src/engine/codec/utf8.zig` | `unreachable` |
+| Variable               | Effect in `ws`                                               | ventiws                                                           | Status        |
+| ---------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------- | ------------- |
+| `WS_NO_BUFFER_UTIL`    | Guards `require("bufferutil")` in `ws/lib/buffer-util.js`    | Masking is `src/engine/codec/mask.zig` over Tachyon's `zslay` key | `unreachable` |
+| `WS_NO_UTF_8_VALIDATE` | Guards `require("utf-8-validate")` in `ws/lib/validation.js` | UTF-8 validation is `src/engine/codec/utf8.zig`                   | `unreachable` |
 
 Both guard an optional native acceleration module, and ventiws compiles no such
 module. A `bufferutil`-shaped escape hatch would be a second, unaccelerated route to

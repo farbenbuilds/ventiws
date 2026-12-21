@@ -1,46 +1,55 @@
-# First-party forks
+# Dependency pins and forks
 
 A fork is a maintenance obligation, not a new dependency. Every fork stays
 tracked against its upstream, carries the smallest possible patch, and is
 re-synced on every upstream release. A fork whose patch has been accepted
 upstream is retired in the same change.
 
+This tree currently carries **no first-party fork**: the native graph is built
+from upstream `yuku-toolchain/napi-zig` and the first-party `farbenbuilds/tachyon`
+release, and Tachyon owns the transitive `zslay` pin. Keep this file updated
+whenever a pin moves or a fork becomes necessary.
+
+## Tachyon and zslay
+
+- Upstream: [farbenbuilds/tachyon](https://github.com/farbenbuilds/tachyon)
+- Pin: release `v0.1.6`, fetched from the tagged archive and hash-pinned in
+  `build.zig.zon`.
+- Transitive codec: Tachyon's manifest pins
+  [farbenbuilds/zslay](https://github.com/farbenbuilds/zslay) `v0.6.1`. There is
+  no direct root `zslay` pin, so the graph carries one copy.
+- License: MIT for both packages; see
+  [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
+- No private ventiws tag or patch is carried.
+
+To advance: update the `tachyon` pin, regenerate the `zon2nix` files, update
+[THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) and this file in the same
+change, rebuild from a clean cache, then run the conformance suite, Autobahn,
+and the addon-size measurements in [addon-size.md](addon-size.md).
+
 ## napi-zig
 
 - Upstream: [yuku-toolchain/napi-zig](https://github.com/yuku-toolchain/napi-zig)
-- Fork: [farbenbuilds/napi-zig](https://github.com/farbenbuilds/napi-zig)
-- Base: `v0.3.1` (`1032d3e`)
-- Carried patch: `addNpmRelease` uses `options.optimize` instead of a hardcoded
-  `ReleaseFast`, so `--release=safe` actually produces `ReleaseSafe` platform
-  artifacts. The fork tag is `v0.3.1-ventiws.1`.
+- Pin: the `zig-0.17` branch at commit
+  `6794971cbc9d5dfc88b5e2f0babbf9208f01afb3` (the manifest reports package
+  version `0.2.0`), pinned by git ref plus commit in `build.zig.zon`.
+- No `farbenbuilds/napi-zig` fork is carried. The `napi-zig` CLI devDependency
+  scaffolds and publishes the npm packages; `src/builds/orchestrator.zig`
+  re-applies the requested optimize mode after the upstream npm cross-compile
+  path ignores it, which is a build-graph step rather than a fork.
 
-### Sync procedure
+To advance: update the ref and commit pin (or switch to a release tarball),
+regenerate the `zon2nix` files, update
+[THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md), rebuild every published
+platform, and run `tests/binding/addon.test.ts` plus `pnpm test`.
 
-1. Fetch the upstream tags and default branch. Compare the upstream `build.zig`
-   `addNpmRelease` path with the fork; if upstream now honors the optimize
-   mode, retire the patch and pin upstream instead of carrying a fork.
-2. Branch from the new upstream tag or commit and re-apply only the carried
-   patch. Do not fold unrelated upstream work into the ventiws tag.
-3. Tag the result as `vX.Y.Z-ventiws.N` and push the tag.
-4. In `build.zig.zon`, pin `napi_zig` to the tag plus the resolved commit:
-   `git+https://github.com/farbenbuilds/napi-zig?ref=vX.Y.Z-ventiws.N#<commit>`.
-5. Regenerate the `zon2nix` files, then run `pnpm build:binding`, `pnpm test`,
-   `tests/tooling/artifacts.test.ts`, and a release-style
-   `node scripts/build-bindings.mjs --platform=linux-x64-gnu`. Confirm the log
-   says `ReleaseSafe` and the public artifact loads.
+## If a fork becomes necessary
 
-## uWebZockets
-
-`uWebZockets` is first-party to this project and is consumed from
-`farbenbuilds/uWebZockets`. The pin is the upstream `v2.0.6` release, which
-packages the libxev overlay and emits function/data sections for the vendored C
-and C++ sources. No private ventiws tag is carried: an engine advance pins the
-next upstream release and re-runs the addon size and conformance checks.
-
-## Rules
-
-- A fork is pinned by tag plus commit, never a moving branch.
-- Every carried patch names its upstream file and behavior in this document.
-- A sync updates `build.zig.zon`, the generated `zon2nix` files, and the tests
-  that hold the dependency contract in the same change.
-- Never edit `zig-pkg/**`; it is resolved build input, not source.
+1. Branch from the upstream tag or commit and carry only the smallest patch.
+2. Name the upstream file and behavior in this document.
+3. Pin the fork by tag plus commit in `build.zig.zon`; never a moving branch.
+4. Regenerate the `zon2nix` files and update
+   [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) in the same change.
+5. Rebuild from a clean cache, run `pnpm build:binding`, `pnpm test`, and
+   `tests/tooling/artifacts.test.ts`, and confirm the release mode and public
+   artifact load. Retire the fork when the patch is accepted upstream.

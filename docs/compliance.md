@@ -13,6 +13,7 @@ by side. The public type surface is the vendored declaration file
 | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
 | [COMPATIBILITY.md](../COMPATIBILITY.md)                                                    | Which behaviour is verified, and by which test?                               |
 | [adr/0001-transport-and-framing-ownership.md](adr/0001-transport-and-framing-ownership.md) | Why Node owns the socket and Zig owns the frame codec, and what was rejected  |
+| [adr/0004-tachyon-native-engine.md](adr/0004-tachyon-native-engine.md)                     | Why the native engine and codec dependencies moved to Tachyon                 |
 | [docs/compliance-api.md](compliance-api.md)                                                | Which module implements each `ws` API item?                                   |
 | [docs/compliance-error-codes.md](compliance-error-codes.md)                                | Which `WS_ERR_*` codes and environment variables can occur, and which cannot? |
 | [docs/ventiws.md](ventiws.md)                                                              | What does `ws` do? The contract, not a feature list.                          |
@@ -58,12 +59,14 @@ Two socket routes, and the tables name one or the other throughout:
   `src/compat/socket/codec-inbound.ts`. This is the route every public surface reaches.
 - **engine route**: a socket created by `attachNativeSocket`, which the facade's
   constructors never call. It is exercised by `tests/binding/` and `bench/`, and
-  it is where the engine's own RFC 6455 implementation is measured.
+  it is where Tachyon's own RFC 6455 engine is measured.
 
-Node keeps the transport and the Zig codec keeps the framing, on both routes and in
-the client role, because a client masks and a server must not. The rejected
-alternatives are in
-[ADR 0001](adr/0001-transport-and-framing-ownership.md).
+Node keeps the transport and the Zig codec keeps the framing on the public codec
+route and in the client role; the development engine route instead binds its own
+listener and runs Tachyon's split connection layer. The client masks and a server
+must not. The rejected alternatives are in
+[ADR 0001](adr/0001-transport-and-framing-ownership.md), and
+[ADR 0004](adr/0004-tachyon-native-engine.md) records the Tachyon migration.
 
 `COMPATIBILITY.md` carries a "What is still outstanding" section. A row is listed there
 when it is short of `ws` behaviour rather than short of evidence, and the section says
