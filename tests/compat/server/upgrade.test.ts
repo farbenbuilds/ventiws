@@ -107,8 +107,6 @@ test.each([
     const result = await rawUpgrade(harness.port, raw);
     expect(result.status).toBe(status);
     expect(result.response).toContain(message);
-
-    if (status === 405) expect(result.response).toContain("Allow: GET");
   } finally {
     await harness.close();
   }

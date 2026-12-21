@@ -52,7 +52,7 @@ export function handleUpgrade(
   const version = Number(request.headers["sec-websocket-version"]);
 
   if (request.method !== "GET") {
-    abortOrEmit(state, request, socket, 405, "Invalid HTTP method", { Allow: "GET" });
+    abortOrEmit(state, request, socket, 405, "Invalid HTTP method");
 
     return;
   }
