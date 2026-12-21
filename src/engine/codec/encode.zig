@@ -5,9 +5,9 @@
 //! with a fresh key, and that key is `zslay`'s masking primitive.
 
 const std = @import("std");
-const zslay = @import("tachyon").zslay;
+const tachyon = @import("tachyon");
+const zslay = tachyon.zslay;
 const capacities = @import("capacities.zig");
-const masking = @import("mask.zig");
 const events = @import("events.zig");
 const growth = @import("growth.zig");
 const deflate = @import("deflate.zig");
@@ -16,7 +16,6 @@ const outbound = @import("outbound.zig");
 const rsv1 = @import("rsv1.zig");
 
 const Kind = events.Kind;
-const Failure = events.Failure;
 
 /// Longest physical frame header: two base bytes, an eight-byte length, a masking key.
 pub const header_capacity: usize = zslay.MaxFrameHeaderLen;
@@ -128,7 +127,7 @@ pub fn transmit() type {
             // After the header and before the mask: RSV1 is in the first octet and the
             // mask covers the payload only.
             if (wire.compressed) rsv1.mark(tx.buffer.items[0..written]);
-            if (key) |drawn| masking.apply(start, drawn, 0);
+            if (key) |drawn| tachyon.unmask_at(start, drawn, 0);
             tx.length = written + wire.bytes.len;
             tx.masked = masked;
             return .{ .ok = tx.length };

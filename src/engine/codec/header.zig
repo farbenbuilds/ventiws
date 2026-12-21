@@ -18,9 +18,7 @@ const opcode_control_max: u8 = 0x0a;
 
 /// The seven-bit length field's encoding: 0-125 inline, 126 for two bytes, 127 for eight.
 pub fn length_field(len: usize) u7 {
-    if (len > std.math.maxInt(u16)) return 127;
-    if (len >= 126) return 126;
-    return @intCast(len);
+    return zslay.frame.length_marker(@intCast(len));
 }
 
 /// 2^53 - 1, the largest integer a JavaScript number represents exactly. `ws` refuses a

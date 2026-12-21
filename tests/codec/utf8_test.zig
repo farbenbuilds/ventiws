@@ -1,8 +1,9 @@
-//! Differential against `std.unicode`: too strict rejects a message the RFC allows.
+//! Differential against `std.unicode`: the delegated Tachyon validator must agree with
+//! the standard library on every boundary without rejecting a valid message.
 
 const std = @import("std");
 const testing = std.testing;
-const utf8 = @import("../../src/engine/codec/utf8.zig");
+const tachyon = @import("tachyon");
 
 /// Every lead-class boundary and the first and last byte of each continuation range.
 const interesting = [_]u8{
@@ -18,20 +19,18 @@ const interesting = [_]u8{
 };
 
 /// Folds a buffer one byte at a time, the harshest split. `feed` rejects a byte that
-/// cannot begin or continue, `complete` rejects a message ending mid-sequence.
+/// cannot begin or continue, `finish` rejects a message ending mid-sequence.
 fn mine_validates(buffer: []const u8) bool {
-    var state = utf8.State{};
+    var state: tachyon.Utf8State = .{};
     for (buffer) |byte| {
-        state = utf8.feed(state, &.{byte}) orelse return false;
+        state = state.feed(&.{byte}) catch return false;
     }
-    return utf8.complete(state);
+    state.finish() catch return false;
+    return true;
 }
 
 fn expect_agreement(buffer: []const u8) !void {
-    try testing.expectEqual(
-        std.unicode.utf8ValidateSlice(buffer),
-        mine_validates(buffer),
-    );
+    try testing.expectEqual(std.unicode.utf8ValidateSlice(buffer), mine_validates(buffer));
 }
 
 test "every sequence of up to three interesting bytes agrees with std" {
@@ -53,7 +52,6 @@ test "every sequence of up to three interesting bytes agrees with std" {
         }
     }
 
-    // A randomized sweep, so the interesting set is a starting point rather than the search.
     for (0..20_000) |_| {
         const len = 1 + prng.random().uintLessThan(usize, 3);
         for (0..len) |index| buffer[index] = prng.random().int(u8);
@@ -71,40 +69,40 @@ test "a valid sequence split at every point is still valid" {
     };
     for (sequences) |sequence| {
         for (0..sequence.len) |split| {
-            var state = utf8.feed(.{}, sequence[0..split]) orelse return error.FalseRejection;
-            state = utf8.feed(state, sequence[split..]) orelse return error.FalseRejection;
-            try testing.expect(utf8.complete(state));
+            var state = tachyon.Utf8State{};
+            state = try state.feed(sequence[0..split]);
+            state = try state.feed(sequence[split..]);
+            try state.finish();
         }
     }
 }
 
 test "a sequence truncated at the end is invalid however it was split" {
-    // Every byte it saw was in range and the message is still invalid.
     const sequences = [_][]const u8{ "\xc3", "\xe2\x82", "\xf0\x9f\x92", "\xed\x9f" };
     for (sequences) |sequence| {
         for (0..sequence.len) |split| {
-            var state = utf8.feed(.{}, sequence[0..split]) orelse return error.FalseRejection;
-            state = utf8.feed(state, sequence[split..]) orelse return error.FalseRejection;
-            try testing.expect(!utf8.complete(state));
+            var state = tachyon.Utf8State{};
+            state = try state.feed(sequence[0..split]);
+            state = try state.feed(sequence[split..]);
+            try testing.expectError(error.InvalidUtf8, state.finish());
         }
     }
 }
 
 test "the narrowings are the only reason a lead byte is special" {
-    // Each is a sequence `std` rejects and a naive `0x80..0xbf` range would accept.
     const rejected = [_][]const u8{
         "\xc0\x80",
         "\xc1\xbf",
         "\xe0\x80\x80",
         "\xe0\x9f\xbf",
-        "\xed\xa0\x80", // U+D800, a surrogate half
+        "\xed\xa0\x80",
         "\xed\xbf\xbf",
         "\xf0\x80\x80\x80",
         "\xf0\x8f\xbf\xbf",
-        "\xf4\x90\x80\x80", // U+110000, past the last codepoint
+        "\xf4\x90\x80\x80",
         "\xf5\x80\x80\x80",
         "\xc2",
-        "\x80", // a stray continuation
+        "\x80",
         "\xfe",
     };
     for (rejected) |sequence| try expect_agreement(sequence);

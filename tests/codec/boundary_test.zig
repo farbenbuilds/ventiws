@@ -30,8 +30,7 @@ test "a message split across reads decodes identically to the same frame whole" 
     try testing.expectEqual(codec.Outcome.ok, reference.feed(reference_frame).outcome);
     const expected = (try support.take_only(&reference)).payload;
 
-    // A fresh frame per split, because `feed` unmasks in place: re-feeding the same buffer
-    // would be feeding plaintext through a decoder that expects ciphertext.
+    // Feed copies before unmasking, so a fresh encoded frame is used for each split.
     var split: usize = 1;
     while (split < reference_frame.len) : (split += 1) {
         var buffer: [256]u8 = undefined;
@@ -111,4 +110,37 @@ test "the fragment ceiling supports the 4 MiB / 64 Autobahn case" {
     parts.clear();
     for (0..65_536) |end| try parts.note(end, ceiling);
     try parts.note_final(ceiling);
+}
+
+test "a multi-byte payload split inside any read yields the same event" {
+    const text = "a\xe2\x82\xac\xf0\x9f\x92\xa9z";
+    const mask = [4]u8{ 3, 1, 4, 1 };
+    var whole: [64]u8 = undefined;
+    const frame = (Frame{ .opcode = .text, .payload = text, .mask = mask }).bytes(&whole);
+    for (1..frame.len) |split| {
+        var peer = support.server();
+        try testing.expectEqual(codec.Outcome.ok, peer.feed(frame[0..split]).outcome);
+        try testing.expectEqual(codec.Outcome.ok, peer.feed(frame[split..]).outcome);
+        try testing.expectEqualStrings(text, (try support.take_only(&peer)).payload);
+    }
+}
+
+test "invalid UTF-8 split across reads is still refused" {
+    const cases = [_][]const u8{
+        "\xc3",
+        "\xe2\x82",
+        "\xc0\x80",
+        "\xed\xa0\x80",
+        "\xf4\x90\x80\x80",
+    };
+    for (cases) |payload| {
+        var buffer: [64]u8 = undefined;
+        const frame = (Frame{ .opcode = .text, .payload = payload, .mask = .{ 2, 7, 1, 8 } }).bytes(&buffer);
+        for (0..frame.len) |split| {
+            var peer = support.server();
+            _ = peer.feed(frame[0..split]);
+            _ = peer.feed(frame[split..]);
+            try testing.expectEqual(codec.Failure.invalid_utf8, peer.pending_failure().?);
+        }
+    }
 }
