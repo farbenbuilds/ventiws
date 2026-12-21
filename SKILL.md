@@ -79,9 +79,9 @@ authorization and verifies the wiki revision.
 | Agent skill discovery               | `using-agent-skills`                             |
 | Codebase and architecture questions | `graphify`                                       |
 
-The current flake remains the build toolchain; `zig-0-17` and
-`zig-tiger-style` are installed from `zigcc/skills` through the pinned skills
-CLI for the Zig 0.17 transition until the native PR merges.
+The current flake pins Zig 0.17.1 from zig-overlay on `nixos-unstable`;
+`zig-0-17` and `zig-tiger-style` are installed from `zigcc/skills` through the
+pinned skills CLI for the Zig 0.17 transition documented by the native PR.
 
 Optional upstream build-system and comptime skills are not installed; route
 those references to the installed `zig-0-17` and `zig-best-practices` guidance.

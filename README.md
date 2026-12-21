@@ -37,14 +37,11 @@ it matches, so the install needs no compiler:
 Any other host installs ventiws with no addon behind it, and the first
 `WebSocketServer` says so by name and lists the platforms above.
 
-**Windows is not supported yet, at either layer.** There is no published addon,
-because the pinned `napi-zig` asks the build for an ABI-less
-`x86_64-windows-none` that has no `ws2_32` to link. More fundamentally, the
-engine cannot serve a socket there: its listener binds and the kernel accepts,
-then the event loop fails `accept` and `read` with `error.Unexpected`, and the
-peer is reset. Building in a checkout does not change that, so a Windows
-checkout is a place to edit the code, not to run a server. The frame codec
-itself is platform-independent and its suites do pass there.
+**Windows is not supported yet.** There is no published addon, because the
+pinned `napi-zig` asks the build for an ABI-less `x86_64-windows-none` target
+that has no `ws2_32` to link, and the engine route is only runtime-tested on
+Linux. Building in a checkout does not change that, so a Windows checkout is a
+place to edit the code, not to run a server.
 
 Working in the tree:
 
@@ -57,10 +54,10 @@ pnpm build
 ```
 
 `direnv allow` runs `.envrc`, which enters the pinned Nix shell with Node.js,
-pnpm, and Zig 0.16.0, and re-enters it on every later `cd`. Without
+pnpm, and Zig 0.17.1, and re-enters it on every later `cd`. Without
 [direnv](https://direnv.net) installed, run `nix develop` once per shell
-instead. The first `pnpm build` compiles the vendored C dependencies, which
-takes minutes and about a gigabyte; later builds are incremental.
+instead. The first `pnpm build` fetches and builds the pinned Tachyon and
+`napi-zig` sources; later builds are incremental.
 
 ## Usage
 
@@ -129,7 +126,7 @@ evidence test behind every row, is [COMPATIBILITY.md](COMPATIBILITY.md).
 | Server-side `WebSocket`: properties, `on*` and DOM handlers, ready states           | Works, with exactly-once `close`                                                                                                                                 |
 | `WebSocket` client: `net` and `tls`, redirects, `ws+unix:`, `unexpected-response`   | Works against a real `ws` server                                                                                                                                 |
 | `send`, fragmentation, `binaryType`, `ping`/`pong`, close codes                     | Works both directions; `maxPayload` and `maxFragments` are enforced per connection                                                                               |
-| `permessage-deflate`                                                                | Works; context takeover is declined in both directions ([why](COMPATIBILITY.md#shared-with-the-engine))                                                          |
+| `permessage-deflate`                                                                | Works for every RFC 7692 window 8..15; context takeover is declined in both directions ([why](COMPATIBILITY.md#shared-with-the-engine))                          |
 | `createWebSocketStream`, `clientTracking`, `server.options`                         | Works, including the `WebSocket` class option                                                                                                                    |
 | Engine route message cap, 64 KiB                                                    | A property of the build. [Two limits](#two-limits-worth-knowing)                                                                                                 |
 | Engine route inbound ring, 64 messages                                              | Excess is dropped and counted. Same section                                                                                                                      |
@@ -142,8 +139,9 @@ evidence test behind every row, is [COMPATIBILITY.md](COMPATIBILITY.md).
 `src/engine/server/capacities.zig` is a `comptime` constant, so it is baked into
 the addon: `maxPayload` sizes each connection's own ceiling and does not lift this
 one. 64 KiB is the largest payload the conformance suite puts on the wire, and a
-frame above it is closed with 1009. Raising it costs about 22 MB per live server,
-because the message slab, the write queue, and both staging rings scale with it.
+frame above it is closed with 1009. Raising it scales every connection's fixed
+frame, message, and deflate buffers plus both staging rings, so it is a compiled
+memory decision.
 
 **The 64-slot inbound ring.** The engine has no hook for stopping a read when its
 consumer falls behind, so the ring sized by `inbound_slots` in
@@ -152,7 +150,7 @@ holds 64 messages, and a peer delivering
 more before the Node main thread drains has the excess dropped and counted by
 `serverDroppedMessages`. `ws` applies backpressure instead, so it has no cliff.
 
-Both bind the engine route, which is µWebZockets' own listener. The codec route
+Both bind the engine route, which is Tachyon's own listener. The codec route
 the public `ws` surface uses is bound by neither: its buffers grow into each
 connection's own `maxPayload` and `maxFragments`. `engineLimits()` is exported
 from the package entry, so the compiled numbers are readable at runtime.
@@ -181,11 +179,12 @@ pnpm format:check
 - [docs/logging.md](docs/logging.md): the dev logger and startup splash, and how to silence them.
 - [docs/performance.md](docs/performance.md): the benchmark harness, its fairness rules, and the durable benchmark-data history.
 - [docs/addon-size.md](docs/addon-size.md): the measured codec-only addon and the size experiments behind it.
-- [docs/forks.md](docs/forks.md): first-party fork pins and the upstream sync procedure.
+- [docs/forks.md](docs/forks.md): dependency pins and the upstream sync procedure.
 - [CONTRIBUTE.md](CONTRIBUTE.md): environment setup, the script contract, and how to release.
 - [Developer wiki](https://github.com/farbenbuilds/ventiws/wiki): contributor-facing guides and notes; see the wiki update rule in [CONTRIBUTE.md](CONTRIBUTE.md#pull-requests).
 
 MIT. See [LICENSE](LICENSE). `ws` is copyright Einar Otto Stangvik, Arnout
-Kazemier, and contributors, MIT-licensed. µWebZockets is the first-party
-MIT-licensed protocol engine written for this project. Provenance for everything
-vendored or CI-only is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Kazemier, and contributors, MIT-licensed. Tachyon and its transitive `zslay`
+codec are the first-party MIT-licensed Zig engine written for this project.
+Provenance for everything vendored or CI-only is in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

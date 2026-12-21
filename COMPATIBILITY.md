@@ -63,16 +63,16 @@ of ventiws.
 
 ### Where messages flow today
 
-Node owns the transport and a pure Zig frame codec owns the framing; the split is
-recorded as [ADR 0001](docs/adr/0001-transport-and-framing-ownership.md). The engine
-carries its own RFC 6455 round trip for the Autobahn and benchmark routes
-(`tests/binding/socket.test.ts`), and the upgrade route runs on the codec
-through `src/engine/ffi/codec_*.zig` and `src/compat/socket/codec-*.ts`. The client
-is the other half of the same decision: `new WebSocket(address)` opens an
-`http.ClientRequest`, checks every field of the 101 rather than its status, and
-hands the socket to a codec opened in the client role, because a client masks and a
-server must not. `http.request` rather than a hand-written request line, because the
-three client-only events are its events.
+Node owns the transport and a pure Zig frame codec owns the framing on the public
+surface; the split is recorded as [ADR 0001](docs/adr/0001-transport-and-framing-ownership.md).
+The development engine route runs Tachyon's own listener and split connection
+layer for the Autobahn and benchmark routes (`tests/binding/socket.test.ts`), and
+the upgrade route runs on the codec through `src/engine/ffi/codec_*.zig` and
+`src/compat/socket/codec-*.ts`. The client is the other half of the same decision:
+`new WebSocket(address)` opens an `http.ClientRequest`, checks every field of the
+101 rather than its status, and hands the socket to a codec opened in the client
+role, because a client masks and a server must not. `http.request` rather than a
+hand-written request line, because the three client-only events are its events.
 
 ## Engine capacity limits
 
@@ -104,18 +104,18 @@ Measured, a single ventiws server against a single client over a loopback socket
 | 300 concurrent connections | 300 opened | 300 opened  |
 
 So the public ceiling is `maxPayload` and it already matches `ws`; the 64 KiB row
-above is a property of the engine's startup slab and of nothing a caller can
-reach. Raising it to `ws`'s default would cost 12.8 GiB per server at 128
-connections, so it is a memory decision and not a parity gap. The two routes report
-their own ceilings: `engineLimits().messageBytes` for the engine, and the codec
-reads the per-connection `maxPayload` it was given.
+above is a property of the compiled engine capacities and of nothing a caller can
+reach. Raising it to `ws`'s default would scale the fixed per-connection buffers
+across 128 connections into gigabytes, so it is a memory decision and not a parity
+gap. The two routes report their own ceilings: `engineLimits().messageBytes` for
+the engine, and the codec reads the per-connection `maxPayload` it was given.
 
 `message_capacity` was raised from 32 KiB to 64 KiB, the suite's largest group-1
-payload, which is what the six group-1 cases were failing on. The cost is about
-22 MB per live server, because the message slab, the write queue, the RFC 7692
-scratch, the cluster inbox, and both staging rings all scale with it. The harness
-derives its capacity model from `engineLimits().messageBytes` rather than
-restating the number, so raising the constant moves the model with it.
+payload, which is what the six group-1 cases were failing on. The cost scales the
+fixed per-connection engine buffers and both staging rings; the constants are
+recorded in `src/engine/server/capacities.zig`. The harness derives its capacity
+model from `engineLimits().messageBytes` rather than restating the number, so
+raising the constant moves the model with it.
 
 `engineLimits` reports the compiled capacities to JavaScript so the promise these
 rows make is checkable rather than restated. A hardcoded TypeScript copy is how the
@@ -127,16 +127,20 @@ against present, and `tests/autobahn/` reports capacity-blocked cases as
 
 ## Shared with the engine
 
-Neither of these is a ventiws gap; both are the pinned `uWebZockets` build's
+Neither of these is a ventiws gap; both are the public codec route's negotiated
 behaviour, and declining is the answer the RFC allows.
 
-| Behaviour                                                    | Why it is not a gap                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| RFC 7692 context takeover is declined                        | The engine has none either. `compress_message` is a one-shot `libdeflate_deflate_compress` over a whole buffer with no retained history (`zig-pkg/uWebZockets-2.0.6-*/src/ws/deflate.zig`), and the 9-to-14-bit window path calls `deflateReset` per message (`zig-pkg/uWebZockets-2.0.6-*/src/ws/deflate.zig`), which discards the window. The engine answers `server_no_context_takeover; client_no_context_takeover` unconditionally in its own handshake (`zig-pkg/uWebZockets-2.0.6-*/src/ws/handshake.zig`). Declining is legal under RFC 7692 section 7.1.1.1 and costs compression ratio, not correctness |
-| A compressed message sent in fragments goes out uncompressed | The engine has no fragmented-send API, so it cannot produce one either. RFC 7692 needs a sync flush at each fragment boundary, which one-shot libdeflate cannot emit, so the codec declines at `may_compress` (`src/engine/codec/rsv1.zig:34`, reached from `src/engine/codec/deflate.zig:41`) and at `mayCompress` (`src/compat/socket/codec-send.ts:71`). The receive side does read one, so a `ws` peer interoperates in both directions                                                                                                                                                                       |
+| Behaviour                                                    | Why it is not a gap                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RFC 7692 context takeover is declined                        | The public negotiation always answers `server_no_context_takeover; client_no_context_takeover` in both directions, and the client refuses a response that omits `server_no_context_takeover`, so a server reusing its window cannot make the second message undecodable. The codec resets its Tachyon `Deflater`/`Inflater` per message (`src/engine/codec/deflate.zig`, `inflate.zig`), and the development engine route uses Tachyon's native handshake and `src/engine/server/compression.zig` with the selected flags. Declining is legal under RFC 7692 section 7.1.1.1 and costs compression ratio, not correctness |
+| A compressed message sent in fragments goes out uncompressed | Tachyon's message codec transforms one complete payload per call, and RFC 7692 needs a sync flush at each fragment boundary, so the codec declines unless `fin` is set (`src/engine/codec/rsv1.zig`, `deflate.zig`) and `mayCompress` declines a non-final frame (`src/compat/socket/codec-send.ts`). The receive side does read a compressed fragmented message, so a `ws` peer interoperates in both directions                                                                                                                                                                                                         |
 
-Declining takeover even when a peer offers it is what guarantees every message is
-independently inflatable.
+Every legal RFC 7692 window 8..15 is supported and echoed on the public route,
+including `server_max_window_bits` values 8..14: Tachyon emits stored blocks for
+8..14 and uses Zig's std raw compressor for 15. `server_max_window_bits` in 8..14
+is therefore answered rather than declined, and a `client_max_window_bits` at any
+legal value is accepted per RFC 7692 section 7.1.1.2. Declining takeover even when
+a peer offers it is what guarantees every message is independently inflatable.
 
 `finishRequest` and `generateMask` are implemented and pinned by
 `tests/compat/client/{headers,frames}.test.ts`: `finishRequest` runs on the first
@@ -146,15 +150,13 @@ live on the socket state so the per-frame call allocates nothing.
 
 ## What is still outstanding
 
-Nothing in the tables above is `todo` or `deferred`. The rows that were short of evidence
-when this branch started now have it, and the ones that were short of `ws` behaviour say
-so in their note:
+Nothing in the tables above is `todo` or `deferred`. The rows below are deliberate
+differences from `ws`, each `done` and pinned rather than a surface left to build:
 
 | Surface                           | Status | What remains                                                                                                                                                      | Where                                                                                                 |
 | --------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | `wss:` to `ws:` redirect          | done   | ventiws refuses the hop and never contacts the destination; `ws` follows it after stripping the credentials. Named in the divergence list at the end of this file | `src/compat/client/redirect.ts:76`, `tests/compat/client/redirect-credentials.test.ts`                |
 | `url` on a server-accepted socket | done   | ventiws reports `""` where `ws` reports `undefined`, and `ws` contradicts its own `@types/ws`, which declares `readonly url: string`                              | `src/compat/socket/state.ts:30`, `src/compat/socket/record.ts:86`, `tests/compat/api-surface.test.ts` |
-| `server_max_window_bits` below 15 | done   | The offer is declined rather than answered; `ws` answers it and then compresses at 15 regardless                                                                  | `src/compat/extensions/offer-window.ts`, `tests/compat/extensions/deflate-negotiation.test.ts`        |
 | `Too many buffered chunks`        | done   | The `maxBufferedChunks` refusal reports the `maxFragments` message, because the refusal table has one entry for the two conditions                                | `src/compat/socket/refusal-table.ts:72`                                                               |
 
 Each is `done`: the behaviour is implemented and pinned, and what remains is a
@@ -185,41 +187,38 @@ Groups 12 and 13 left the baseline in the same run: all 132 previously listed
 deflate cases passed once the target negotiated the extension, and the two rows
 that still fail (`12.4.9`, `12.4.14`) are capacity-blocked rather than listed,
 because group 12's dataset 4 slices a decoded string by code points and its
-65536-code-point row encodes to up to 65563 UTF-8 bytes. The wiring is
-`RawConfig.permessage_deflate` in `src/engine/server/options.zig:46` and
-`.compression = .permessage_deflate` in
-`src/engine/server/connections.zig:16`.
+65536-code-point row encodes to up to 65563 UTF-8 bytes.
 
 `permessage_deflate` crosses `NativeServerConfig` in `src/binding/native.ts`,
-`RawConfig` and `Limits` in `src/engine/server/options.zig` carry it, and
-`attach_route` registers the compression. The pinned engine's own Autobahn target
-enables it on the same route:
+`RawConfig` and `Limits` in `src/engine/server/options.zig` carry it, and the
+Autobahn target enables it in `tests/autobahn/target.ts`
+(`permessageDeflate: true`). Tachyon's handshake selects the extension and the
+codec builds the paired deflate storage only for a negotiated connection:
 
 ```zig
-// zig-pkg/uWebZockets-2.0.6-.../tests/autobahn/main.zig
-_ = try app.ws("/", .{
-    .message = echo_message,
-    .compression = .permessage_deflate,
-    .max_frame_size = max_message_size,
-});
+// src/engine/server/handshake.zig
+if (target.config.limits.permessage_deflate) {
+    extensions = tachyon.handshake.select_permessage_deflate_offers(
+        incoming.request.offers,
+        .{},
+    ) catch .{};
+}
 ```
 
 ```zig
-// src/engine/server/connections.zig:25
-_ = try app.ws(target.config.path_slice(), .{
-    .open = Trampoline.open,
-    .message = Trampoline.message,
-    .close = Trampoline.close,
-    .compression = compression,
-    .max_frame_size = target.config.limits.max_frame_bytes,
-    .max_message_size = target.config.limits.max_message_bytes,
-});
+// src/engine/server/handshake.zig
+const config = tachyon.split.Config{
+    .role = .server,
+    .options = .{
+        // ...
+        .allow_rsv1 = extensions.permessage_deflate != null,
+    },
+};
 ```
 
-`ServerConfig.compression_stride` is called from `layout_offsets`
-unconditionally, so the engine reserved the paired deflate scratch for every
-configuration and enabling the extension turns that dead slab into function at no
-additional memory.
+`src/engine/server/compression.zig` creates the Tachyon `Deflater` and `Inflater`
+storage only when the handshake selected `permessage-deflate`, so a server that
+does not enable the extension pays nothing for it.
 
 A PyPI install of the suite is not a substitute for the digest-pinned image: the
 published package is a broken Python 2 relic, and a `2to3` port of the `v25.10.1`
@@ -248,20 +247,20 @@ source dies in the first case file on `str` versus `bytes` payload semantics.
 
 ## Boundary and lifetime invariants
 
-| Invariant                  | Contract                                                                                                                                                                                                                             | Owner                                                                                                     | Status     | Evidence                                                                                                                                                            |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Retained inbound payloads  | Frames are copied into Node-owned buffers before handlers run                                                                                                                                                                        | `src/binding/socket.ts`, `src/engine/ffi/socket_pump.zig`                                                 | done       | `tests/binding/{codec-frames,socket}.test.ts`                                                                                                                       |
-| Borrowed outbound buffers  | Buffers live only for the native call, then land in the bounded queue                                                                                                                                                                | `src/binding/socket.ts`, `src/engine/socket/{payload,socket}.zig`                                         | done       | `tests/binding/socket.test.ts`                                                                                                                                      |
-| Generation-checked handles | Stale handles produce typed errors, never crashes or use-after-free                                                                                                                                                                  | `src/binding/{handle,server,socket}.ts`, `src/engine/socket/handles.zig`                                  | done       | `tests/binding/{server,socket,native-abi}.test.ts`                                                                                                                  |
-| Exactly-once close         | Terminal state is latched before `close` dispatch                                                                                                                                                                                    | `src/compat/socket/lifecycle.ts`, `src/engine/socket/socket.zig`                                          | done       | `tests/binding/server.test.ts`, `tests/compat/socket/close.test.ts`, `src/engine-tests/socket/socket_test.zig`                                                      |
-| Inbound ring reclamation   | A connection that closes with messages staged cannot strand the ring for every other connection                                                                                                                                      | `src/engine/socket/queues.zig`, `src/engine/ffi/socket_inbound.zig`                                       | done       | `src/engine-tests/socket/inbound_purge_test.zig`                                                                                                                    |
-| Backpressure               | `bufferedAmount` growth plus send callbacks, bounded queues; `send` returns no value, matching `ws`; inbound and outbound loss counted separately                                                                                    | `src/binding/{socket,inbound,server}.ts`, `src/engine/socket/payload.zig`, `src/compat/socket/payload.ts` | done       | `tests/binding/socket.test.ts`, `tests/compat/socket/send.test.ts`, `tests/compat/client/backpressure.test.ts`                                                      |
-| Bounded close handshake    | A close that a peer never answers is torn down at `closeTimeout` and reports 1006, rather than holding a transport and a codec slot indefinitely                                                                                     | `src/compat/socket/codec-close.ts`                                                                        | done       | `tests/compat/client/close.test.ts`, `tests/compat/socket/close.test.ts`                                                                                            |
-| Engine-route close         | An app-initiated close on an adopted engine socket reports `ERR_POLICY_VIOLATION` and leaves the socket OPEN, rather than claiming a close frame the engine cannot send until the engine-thread drain exists                         | `src/compat/socket/lifecycle.ts`, `src/engine/socket/socket_ops.zig`                                      | divergence | `tests/compat/socket/close.test.ts`                                                                                                                                 |
-| Redirect hygiene           | Credentials are carried across a redirect within one origin and dropped across a change of authority, caller-supplied `authorization`/`cookie` headers included, and a `wss:` to `ws:` downgrade is refused                          | `src/compat/client/redirect.ts`                                                                           | done       | `tests/compat/client/{redirect-credentials,redirect}.test.ts`                                                                                                       |
-| Close code mapping         | `maxPayload` 1009, protocol errors 1002, policy rejections 1008, too many fragments 1008, counting every frame of the message as `ws` does                                                                                           | `src/protocol/close-codes.ts` (outgoing validation), `src/engine/codec/events.zig` (the mapping)          | done       | `tests/compat/socket/{limits,refusals}.test.ts`, `tests/protocol/close-codes.test.ts`, `src/engine-tests/codec/fragment_bound_test.zig`                             |
-| Per-message deflate        | RFC 7692 on both routes: option normalization, header negotiation, compression, and inflate                                                                                                                                          | `src/compat/extensions/{grammar,params,deflate,offer}.ts`, `src/engine/codec/{deflate,inflate,rsv1}.zig`  | done       | `tests/compat/extensions/{grammar,deflate-negotiation}.test.ts`, `tests/compat/socket/{deflate,deflate-refusal}.test.ts`, `src/engine-tests/codec/deflate_test.zig` |
-| Deflate tuning options     | `zlibDeflateOptions`, `zlibInflateOptions`, and `concurrencyLimit` normalize and are reported, but the engine compresses and inflates in one shot with libdeflate, so there is no zlib stream or compression pool to forward them to | `src/compat/options/shared.ts`, `src/engine/codec/deflate.zig`                                            | divergence | `tests/compat/options/{client,server}.test.ts` pin the normalized record; `docs/ventiws.md` is the upstream contract for the options                                |
+| Invariant                  | Contract                                                                                                                                                                                                                              | Owner                                                                                                                                                      | Status     | Evidence                                                                                                                                                 |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Retained inbound payloads  | Frames are copied into Node-owned buffers before handlers run                                                                                                                                                                         | `src/binding/socket.ts`, `src/engine/ffi/socket_pump.zig`                                                                                                  | done       | `tests/binding/{codec-frames,socket}.test.ts`                                                                                                            |
+| Borrowed outbound buffers  | Buffers live only for the native call, then land in the bounded queue                                                                                                                                                                 | `src/binding/socket.ts`, `src/engine/socket/{payload,socket}.zig`                                                                                          | done       | `tests/binding/socket.test.ts`                                                                                                                           |
+| Generation-checked handles | Stale handles produce typed errors, never crashes or use-after-free                                                                                                                                                                   | `src/binding/{handle,server,socket}.ts`, `src/engine/socket/handles.zig`                                                                                   | done       | `tests/binding/{server,socket,native-abi}.test.ts`                                                                                                       |
+| Exactly-once close         | Terminal state is latched before `close` dispatch                                                                                                                                                                                     | `src/compat/socket/lifecycle.ts`, `src/engine/socket/socket.zig`                                                                                           | done       | `tests/binding/server.test.ts`, `tests/compat/socket/close.test.ts`, `tests/socket/socket_test.zig`                                                      |
+| Inbound ring reclamation   | A connection that closes with messages staged cannot strand the ring for every other connection                                                                                                                                       | `src/engine/socket/queues.zig`, `src/engine/ffi/socket_inbound.zig`                                                                                        | done       | `tests/socket/inbound_purge_test.zig`                                                                                                                    |
+| Backpressure               | `bufferedAmount` growth plus send callbacks, bounded queues; `send` returns no value, matching `ws`; inbound and outbound loss counted separately                                                                                     | `src/binding/{socket,inbound,server}.ts`, `src/engine/socket/payload.zig`, `src/compat/socket/payload.ts`                                                  | done       | `tests/binding/socket.test.ts`, `tests/compat/socket/send.test.ts`, `tests/compat/client/backpressure.test.ts`                                           |
+| Bounded close handshake    | A close that a peer never answers is torn down at `closeTimeout` and reports 1006, rather than holding a transport and a codec slot indefinitely                                                                                      | `src/compat/socket/codec-close.ts`                                                                                                                         | done       | `tests/compat/client/close.test.ts`, `tests/compat/socket/close.test.ts`                                                                                 |
+| Engine-route close         | An app-initiated close on an adopted engine socket frames the close frame once and moves the socket to `CLOSING`                                                                                                                      | `src/compat/socket/{close-flow,lifecycle}.ts`, `src/engine/ffi/socket_io.zig`, `src/engine/socket/socket_ops.zig`                                          | done       | `tests/compat/socket/close.test.ts`, `tests/binding/socket.test.ts`                                                                                      |
+| Redirect hygiene           | Credentials are carried across a redirect within one origin and dropped across a change of authority, caller-supplied `authorization`/`cookie` headers included, and a `wss:` to `ws:` downgrade is refused                           | `src/compat/client/redirect.ts`                                                                                                                            | done       | `tests/compat/client/{redirect-credentials,redirect}.test.ts`                                                                                            |
+| Close code mapping         | `maxPayload` 1009, protocol errors 1002, policy rejections 1008, too many fragments 1008, counting every frame of the message as `ws` does                                                                                            | `src/protocol/close-codes.ts` (outgoing validation), `src/engine/codec/events.zig` (the mapping)                                                           | done       | `tests/compat/socket/{limits,refusals}.test.ts`, `tests/protocol/close-codes.test.ts`, `tests/codec/fragment_bound_test.zig`                             |
+| Per-message deflate        | RFC 7692 on both routes: option normalization, header negotiation, compression, inflate, and every window 8..15                                                                                                                       | `src/compat/extensions/{grammar,params,deflate,offer,offer-window}.ts`, `src/engine/codec/{deflate,inflate,rsv1}.zig`, `src/engine/server/compression.zig` | done       | `tests/compat/extensions/{grammar,deflate-negotiation}.test.ts`, `tests/compat/socket/{deflate,deflate-refusal}.test.ts`, `tests/codec/deflate_test.zig` |
+| Deflate tuning options     | `zlibDeflateOptions`, `zlibInflateOptions`, and `concurrencyLimit` normalize and are reported, but Tachyon's native codec transforms one complete message per call, so there is no zlib stream or compression pool to forward them to | `src/compat/options/shared.ts`, `src/engine/codec/deflate.zig`                                                                                             | divergence | `tests/compat/options/{client,server}.test.ts` pin the normalized record; `docs/ventiws.md` is the upstream contract for the options                     |
 
 ## Error shape policy
 
@@ -423,7 +422,7 @@ The other three are a kept difference, and none is a gap:
 | `tests/conformance/binary-type*.conformance.test.ts`          | `binaryType` conversion and fragmentation compared against `ws`                                                     | done   |
 | `tests/conformance/options.conformance.test.ts`               | Listen-target and subprotocol validation compared against `ws`                                                      | done   |
 | `tests/compat/socket/refusals.test.ts`                        | The `WS_ERR_*` code, constructor, message, and close code of a refused frame, over real frames                      | done   |
-| `tests/tooling/lint.test.ts`                                  | Anti-slop rule enablement, napi-zig fork pin, and local OOP rule tests                                              | done   |
+| `tests/tooling/lint.test.ts`                                  | Anti-slop rule enablement, upstream `napi-zig`/Tachyon pins, and local OOP rule tests                               | done   |
 | `tests/tooling/conventions.test.ts`                           | Comment-budget and commit-message conventions                                                                       | done   |
 | `tests/types/**`                                              | Compile-time public surface, every event-map entry, state records                                                   | done   |
 | `tests/declarations/**`                                       | Built declarations through the package `exports` map                                                                | done   |
@@ -431,4 +430,4 @@ The other three are a kept difference, and none is a gap:
 | `bench/**`                                                    | Measured echo throughput against `ws` on the same host, with provenance                                             | done   |
 | `tests/autobahn/**`                                           | RFC 6455 conformance through the digest-pinned fuzzing client                                                       | done   |
 | `tests/autobahn/{shard-plan,shard-reports,diff-gate}.test.ts` | The shard partition, the weight table's self-check, the skip decision, and the flag parser                          | done   |
-| `src/engine-tests/socket/connections_test.zig`                | The payload boundary with two live connections, which the Autobahn suite cannot reproduce                           | done   |
+| `tests/socket/connections_test.zig`                           | The payload boundary with two live connections, which the Autobahn suite cannot reproduce                           | done   |

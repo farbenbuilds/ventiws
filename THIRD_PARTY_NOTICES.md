@@ -1,28 +1,38 @@
 # Third-Party Notices
 
 ventiws ships a prebuilt native addon. The published `ventiws.node` carries the
-codec only and links `zslay` and a direct libdeflate build; the development-only
-`ventiws-engine.node` also statically links the µWebZockets engine and its
-vendored dependencies. License texts for the components in each artifact are
-included with the release, and the attributions below cover both artifacts.
+codec route; the development-only `ventiws-engine.node` also carries the engine
+route. Both are built from the first-party Tachyon Zig engine and its transitive
+`zslay` codec, plus upstream `napi-zig` for the Node-API glue. License texts for
+the components in each artifact are included with the release, and the
+attributions below cover both artifacts.
 
 ## Runtime components
 
-µWebZockets is the first-party engine created for ventiws by the same author
-and is pinned in `build.zig.zon`. The published codec addon links `zslay` and
-`libdeflate` directly from their `build.zig.zon` pins, without importing the
-engine. The remaining runtime component is:
+Tachyon is the first-party MIT-licensed Zig engine created for ventiws by the
+same author and pinned in `build.zig.zon`. Tachyon's own manifest pins `zslay`
+transitively, so there is one copy and no direct root `zslay` pin. Upstream
+`yuku-toolchain/napi-zig` is pinned at the Zig 0.17 branch commit; no fork is
+carried. Zig's standard library (`std`) is compiled into the artifacts and
+supplies the raw DEFLATE implementation Tachyon uses.
 
-| Component                                              | Version or revision       | License |
-| ------------------------------------------------------ | ------------------------- | ------- |
-| [napi-zig](https://github.com/yuku-toolchain/napi-zig) | pinned in `build.zig.zon` | MIT     |
+| Component                                              | Version or revision                  | License |
+| ------------------------------------------------------ | ------------------------------------ | ------- |
+| [Tachyon](https://github.com/farbenbuilds/tachyon)     | `0.1.6`                              | MIT     |
+| [zslay](https://github.com/farbenbuilds/zslay)         | `0.6.1` (transitive through Tachyon) | MIT     |
+| [napi-zig](https://github.com/yuku-toolchain/napi-zig) | `zig-0.17` commit in `build.zig.zon` | MIT     |
+| Zig standard library (`std`)                           | `0.17.1`                             | MIT     |
 
-## Components vendored by the engine
+Tachyon and `zslay` are compiled from their pinned package sources; neither
+resolves a library from the host toolchain. No BoringSSL, lsquic, zlib,
+libdeflate, libxev, ls-qpack, or ls-hpack code is linked in current artifacts.
 
-These are pinned by the uWebZockets revision selected in `build.zig.zon`.
-`zslay` and `libdeflate` are also direct `build.zig.zon` pins, because the
-published codec addon links them without the engine. Each entry is the version
-or revision the engine's pinned manifest records.
+## Historical pre-Tachyon components
+
+Earlier releases bundled the uWebZockets 2.0.6 engine and its vendored
+dependencies. They are not part of the current build, and the rows below are
+kept only as an attribution record for those older releases and their packaged
+license texts.
 
 | Component                   | Version or revision                      | License                            |
 | --------------------------- | ---------------------------------------- | ---------------------------------- |
@@ -36,17 +46,10 @@ or revision the engine's pinned manifest records.
 | libdeflate                  | 1.26 (92e6a0d)                           | MIT                                |
 | zlib                        | 1.3.2                                    | zlib License                       |
 
-BoringSSL is distributed under an ISC-style license with additional component
-licenses. lsquic bundles third-party code with its own notices. The complete
-license texts are copied into `licenses/vendor` inside each published native
-artifact and into the npm tarball. Every one of these libraries is compiled
-into the addon from its pinned package sources, so none of them is resolved
-from the host toolchain at build or run time.
-
-The public codec-only addon links `zslay` 0.2.1 and libdeflate `1.26`
-(`92e6a0d`) directly from their `build.zig.zon` pins for RFC 6455 framing and
-RFC 7692 `permessage-deflate`. Both are the same MIT-licensed sources recorded
-above; no additional package is resolved.
+Those releases copied the complete license texts into `licenses/vendor` inside
+each published native artifact and the npm tarball. Current releases carry the
+MIT licenses for Tachyon, `zslay`, `napi-zig`, and Zig where the build packs
+them.
 
 ## Vendored type definitions
 
@@ -147,6 +150,8 @@ this file; the retained records are the evidence.
 ## Maintenance
 
 Every dependency change updates the pinned revision in `build.zig.zon`
-together with this file. Binary releases copy the license texts for all
-statically linked components; a release is not published while any shipped
-component lacks an attribution entry.
+together with this file. The current native pins are Tachyon and upstream
+`napi-zig`; Tachyon's transitive `zslay` pin is covered by Tachyon's manifest.
+Binary releases copy the license texts for all statically linked components; a
+release is not published while any shipped component lacks an attribution
+entry.

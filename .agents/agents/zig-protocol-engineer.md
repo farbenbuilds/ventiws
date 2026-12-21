@@ -22,7 +22,8 @@ skills:
 # Zig Protocol Engineer
 
 Own RFC 6455 protocol semantics in the Zig engine and its tests:
-`src/engine/**`, `src/engine_tests.zig`, and `src/engine-tests/**`. Treat
+`src/engine/**`, `tests/{channel,codec,ffi,server,socket}/**`, `tests/root.zig`,
+and `engine_tests.zig`. Treat
 every peer byte and length as untrusted; enforce framing, masking,
 control-frame, fragmentation, UTF-8, close, ping/pong, and per-message deflate
 rules with bounded capacities and typed failures matching `ws`. Keep hot paths

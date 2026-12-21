@@ -8,7 +8,7 @@ body:
         ## Feature Request
         Thank you for contributing to **ventiws**.
 
-        *All features must respect the core constraints: `ws` compatibility, zero object-oriented code, zero runtime dependencies beyond `napi-zig` and `uWebZockets`, and bounded fixed-capacity hot paths.*
+        *All features must respect the core constraints: `ws` compatibility, zero object-oriented code, zero runtime dependencies beyond `tachyon` and `napi-zig`, and bounded fixed-capacity hot paths.*
   - type: input
     id: feature-description
     attributes:

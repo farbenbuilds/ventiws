@@ -1,7 +1,7 @@
 # ventiws Coding Conventions
 
 These conventions bind both languages in this repository. They adapt the spirit
-of the Linux kernel coding style to strict TypeScript and Zig 0.16.0, and they
+of the Linux kernel coding style to strict TypeScript and Zig 0.17.1, and they
 exist to keep the codebase pure functional, data-oriented, and predictable.
 
 ## 1. Universal rules
@@ -26,8 +26,8 @@ exist to keep the codebase pure functional, data-oriented, and predictable.
   and no `//!` in TypeScript.
 - **No new runtime dependencies.** The published npm package declares no npm
   runtime dependency; its platform binding carries the native addon. Native pins
-  in `build.zig.zon` stay limited to `napi-zig`, `uWebZockets`, `zslay`, and
-  `libdeflate`; everything else is development tooling.
+  in `build.zig.zon` stay limited to `napi_zig` and `tachyon`; `zslay` arrives
+  transitively through Tachyon, and everything else is development tooling.
 
 ## 2. Control flow
 
@@ -218,13 +218,13 @@ reader evaluate it in their head.
 
 ## 7. Formatting and linting
 
-| Scope                          | Tool                                         | Command                                           |
-| ------------------------------ | -------------------------------------------- | ------------------------------------------------- |
-| TypeScript, JSON, and Markdown | `oxfmt`                                      | `pnpm format` (`pnpm format:check` to verify)     |
-| TypeScript linting             | `oxlint`                                     | `pnpm lint` (`pnpm lint:fix` to apply safe fixes) |
-| Type checking                  | `tsc --noEmit` (or the `tsdown` `tsgo` path) | `pnpm typecheck`                                  |
-| Zig formatting                 | `zig fmt`                                    | `zig fmt --check --exclude zig-pkg src build.zig` |
-| Nix formatting                 | `alejandra`                                  | `nix fmt`                                         |
+| Scope                          | Tool                                         | Command                                                                  |
+| ------------------------------ | -------------------------------------------- | ------------------------------------------------------------------------ |
+| TypeScript, JSON, and Markdown | `oxfmt`                                      | `pnpm format` (`pnpm format:check` to verify)                            |
+| TypeScript linting             | `oxlint`                                     | `pnpm lint` (`pnpm lint:fix` to apply safe fixes)                        |
+| Type checking                  | `tsc --noEmit` (or the `tsdown` `tsgo` path) | `pnpm typecheck`                                                         |
+| Zig formatting                 | `zig fmt`                                    | `zig fmt --check --exclude zig-pkg src tests build.zig engine_tests.zig` |
+| Nix formatting                 | `alejandra`                                  | `nix fmt`                                                                |
 
 `.oxfmtrc.json` is authoritative for layout: double quotes, semicolons, and
 trailing commas in every multiline construct. `.oxlintrc.json` encodes the

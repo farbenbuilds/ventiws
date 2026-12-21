@@ -1,6 +1,8 @@
 # ADR 0003: ship the codec, keep the engine for development
 
-- Status: accepted
+- Status: accepted; implementation superseded by [ADR 0004](0004-tachyon-native-engine.md)
+  (the codec-only publication split remains; the dependency details below are
+  historical)
 - Date: 2026-10-23
 - Decides: which native surface the published package carries
 - Affects: `src/lib.zig`, `src/engine_exports.zig`, `src/builds/**`,
