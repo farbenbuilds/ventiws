@@ -3,6 +3,17 @@
   "benchmark_id": "echo-throughput-v2",
   "records": [
     {
+      "record_id": "50797693492-1-cd748fc6eba1",
+      "recorded_at": "2026-12-21T12:37:47.626Z",
+      "commit_sha": "cd748fc6eba1fd8b4819d2bc44cba6e34a389799",
+      "passed": true,
+      "median_ratio": 1.2049422394140283,
+      "worst_payload_bytes": 64,
+      "worst_ratio": 1.0382922914976962,
+      "record_path": "records/2026/50797693492-1-cd748fc6eba1.json",
+      "raw_path": "raw/2026/50797693492-1-cd748fc6eba1/report.json"
+    },
+    {
       "record_id": "50795561290-1-22ddce015451",
       "recorded_at": "2026-12-21T12:16:39.940Z",
       "commit_sha": "22ddce01545194aa713f37d745dfed6b9073a7fe",
