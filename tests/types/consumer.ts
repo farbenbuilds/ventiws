@@ -27,6 +27,8 @@ export type QualifiedRawData = WebSocket.RawData;
 
 export type QualifiedClientOptions = WebSocket.ClientOptions;
 
+export type QualifiedServer = WebSocket.Server;
+
 export type QualifiedServerOptions = WebSocket.ServerOptions;
 
 export const rawData: RawData = Buffer.from("payload");

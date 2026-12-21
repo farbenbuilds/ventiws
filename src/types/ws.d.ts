@@ -647,10 +647,13 @@ declare namespace WebSocket {
 
 export default WebSocket;
 export { WebSocket };
-export type Server<
+// The alias keeps declaration bundlers from confusing this export with the
+// namespace's `WebSocket.Server` class when they flatten the file.
+type ServerAlias<
   T extends typeof WebSocket.WebSocket = typeof WebSocket.WebSocket,
   U extends typeof IncomingMessage = typeof IncomingMessage,
 > = WebSocket.Server<T, U>;
+export type { ServerAlias as Server };
 export type RawData = WebSocket.RawData;
 export type Data = WebSocket.Data;
 export type CertMeta = WebSocket.CertMeta;
