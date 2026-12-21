@@ -16,23 +16,47 @@ const npm = (args) =>
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/// Trusted publish can return before the registry serves the new version to reads.
+/// Propagation took over three minutes for rc.9, so keep polling for ten minutes.
+const ATTEMPTS = 60;
+const RETRY_DELAY_MS = 10_000;
+
+function matches(value, expected) {
+  return (
+    value === expected || (Array.isArray(value) && value.length === 1 && value[0] === expected)
+  );
+}
+
 async function expectRegistryValue(args, expected, run, wait, label) {
-  // npm can accept a publish before its new version is visible to registry reads.
-  for (let attempt = 0; attempt < 18; attempt += 1) {
+  for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
     try {
       const value = JSON.parse(run(args));
 
-      if (value === expected) return;
-
-      if (Array.isArray(value) && value.length === 1 && value[0] === expected) return;
+      if (matches(value, expected)) return;
     } catch {
       // A newly published version may return 404 during registry propagation.
     }
 
-    if (attempt < 17) await wait(10_000);
+    if (attempt < ATTEMPTS - 1) await wait(RETRY_DELAY_MS);
   }
 
   throw new Error(`${label} did not resolve to ${expected} on npm`);
+}
+
+async function addDistTag(args, run, wait) {
+  for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
+    try {
+      run(args);
+
+      return;
+    } catch {
+      // The registry can reject a tag write while the publish is still settling.
+    }
+
+    if (attempt < ATTEMPTS - 1) await wait(RETRY_DELAY_MS);
+  }
+
+  throw new Error(`could not update ${args[2]} to latest on npm`);
 }
 
 export async function promoteLatest(version, run = npm, wait = pause) {
@@ -49,7 +73,7 @@ export async function promoteLatest(version, run = npm, wait = pause) {
   }
 
   for (const name of packages) {
-    run(["dist-tag", "add", `${name}@${version}`, "latest"]);
+    await addDistTag(["dist-tag", "add", `${name}@${version}`, "latest"], run, wait);
     await expectRegistryValue(
       ["view", name, "dist-tags.latest", "--json", "--prefer-online"],
       version,
