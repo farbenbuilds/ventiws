@@ -80,7 +80,9 @@ four-entry matrix selects groups 1-7 and 9-11, then 12, 13.1-13.3, and 13.4-13.7
 so the union is the full 517-case selection with no exclusions. Each slice sets
 `fail-on: failed`, so a failed case fails that job; the action starts the fuzzing
 container, annotates failures, and uploads its raw report as
-`autobahn-report-<slice>` on every outcome.
+`autobahn-report-<slice>` on every outcome. The action also sets
+`PYPY_GC_NURSERY=4MB` on the container so PyPy's cache-sized GC nursery cannot
+exhaust an 8 GiB runner.
 
 The target is a standalone `WebSocketServer` from the built `ventiws` package
 with `permessage-deflate` enabled; it echoes each message with its original
