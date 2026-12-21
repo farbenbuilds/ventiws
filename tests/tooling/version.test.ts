@@ -1,14 +1,18 @@
 // The version is stated in three files that cannot import each other, and the release notes
 // are the changelog sections between two tags. Both are facts stated twice, held together here.
 
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 import { compareVersions, nextVersion, releaseVersion } from "../../scripts/next-version.mjs";
-import { CHANGELOG, MANIFEST, README, ZON } from "./version-fixtures";
+import {
+  CHANGELOG,
+  MANIFEST,
+  README,
+  ZON,
+  canaryRepo,
+  notes,
+  repo,
+  withEnv,
+} from "./version-fixtures";
 
 const HEADING = /^## \[([^\]]+)\]/gm;
 
@@ -87,45 +91,17 @@ test.each(NEWER)("%s is newer than %s", (newer, older) => {
   expect(compareVersions(older, newer)).toBeLessThan(0);
 });
 
-const SCRIPT = fileURLToPath(new URL("../../scripts/release-notes.mjs", import.meta.url));
-const PREAMBLE = "# Changelog\n\nAll notable changes.\n\n";
+test("inherited git environment cannot redirect fixture subprocesses into another repo", () => {
+  const canary = canaryRepo();
 
-/// A repository with one commit per merge, tagged for the first `tagged` of them: the
-/// shape the bump and tag scripts produce together, where newer merges stay untagged.
-function repo(versions: readonly string[], tagged: number): string {
-  const root = mkdtempSync(join(tmpdir(), "ventiws-notes-"));
+  withEnv(canary.env, () => {
+    expect(notes(repo(["1.0.0-alpha.1", "1.0.0-alpha.2"], 1)).versions).toEqual(["1.0.0-alpha.2"]);
+  });
 
-  const git = (...args: string[]) =>
-    execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], {
-      cwd: root,
-      stdio: "pipe",
-    });
-
-  writeFileSync(join(root, "package.json"), JSON.stringify({ name: "ventiws", version: "x" }));
-  writeFileSync(join(root, "CHANGELOG.md"), PREAMBLE);
-  git("init", "-q");
-
-  for (const [index, version] of versions.entries()) {
-    writeFileSync(join(root, "package.json"), JSON.stringify({ name: "ventiws", version }));
-    const existing = readFileSync(join(root, "CHANGELOG.md"), "utf8");
-    const section = `## [${version}] - 2026-09-29\n\n### Added\n\n- work ${index + 1}\n\n`;
-    writeFileSync(join(root, "CHANGELOG.md"), PREAMBLE + section + existing.slice(PREAMBLE.length));
-    git("add", "-A");
-    git("commit", "-q", "-m", `chore(release): v${version}`);
-
-    if (index < tagged) git("tag", `v${version}`);
-  }
-
-  return root;
-}
-
-function notes(root: string) {
-  const out = join(root, "notes.md");
-  execFileSync(process.execPath, [SCRIPT, out], { cwd: root, stdio: "pipe" });
-  const text = readFileSync(out, "utf8");
-
-  return { text, versions: [...text.matchAll(HEADING)].map((match) => match[1] ?? "") };
-}
+  expect(canary.git("rev-parse", "HEAD")).toBe(canary.head);
+  expect(canary.git("status", "--porcelain")).toBe("");
+  expect(canary.git("tag", "--list")).toBe("v0.0.1\n");
+});
 
 test("the notes quote the changelog and take only the sections above the previous tag", () => {
   // Reassembling the section loses the date in the heading and the prose a maintainer
