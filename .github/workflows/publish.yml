@@ -71,7 +71,7 @@ jobs:
           use-cache: false
 
       - name: Restore Zig caches
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             .zig-cache
@@ -126,7 +126,7 @@ jobs:
           corepack prepare pnpm@12.4.2 --activate
 
       - name: Restore Zig caches
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             .zig-cache
