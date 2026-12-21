@@ -4,7 +4,7 @@
 // The napi-zig CLI's own `build --release` cross-compiles every platform in
 // `.npm.platforms` in one go. That cannot be used for a release here: Zig ships no
 // Apple SDK, so the darwin targets fail to link on a Linux runner, and one runner
-// would build five copies of the engine to get there. This drives `zig build`
+// would build every copy of the engine to get there. This drives `zig build`
 // with `-Dnpm-platform` instead, so a release job builds the platforms its own runner
 // can and `publish.yml` publishes the union of the shards.
 //
@@ -43,7 +43,7 @@ function main() {
   const args = ["build", "-Dnpm=true", "--release=safe", "-Dengine-addon=false"];
 
   // The scope is repeated in the staging path rather than read from the build graph, so
-  // the two have to agree; `tests/tooling/publish-platforms.test.ts` holds them together.
+  // the two have to agree; `tests/tooling/artifacts.test.ts` holds them together.
   if (platforms !== undefined) args.push(`-Dnpm-platform=${platforms}`);
   run("zig", args);
 

@@ -171,10 +171,11 @@ pin. Development dependencies follow the pnpm lockfile. Never edit `zig-pkg/**`.
    `build.zig.zon`, `README.md`, and the `CHANGELOG.md` section for that merge's
    commits; commits it; and pushes the `v<version>` tag. A merge labeled
    `release:skip` stops at the merge and writes none of it.
-   `.github/workflows/publish.yml` then builds the five platform binding packages
-   across five native build slots, checks the tag against `package.json`
-   (`scripts/check-release-tag.mjs`), assembles `npm/`, publishes the bindings
-   before the main package, promotes `latest`, and writes the GitHub Release.
+   `.github/workflows/publish.yml` then builds all six platform addons across
+   six native build slots, checks the tag against `package.json`
+   (`scripts/check-release-tag.mjs`), bundles Windows x64 into the main package,
+   publishes the five bindings before the main package, promotes `latest`, and
+   writes the GitHub Release.
 2. Pass lint, format, typecheck, unit, and build, then run the `ws` conformance
    suite and Autobahn and retain the benchmark report.
 3. Verify [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) against the shipped
@@ -268,11 +269,14 @@ done
 
 npm allows several trusted publishers per package and can only attach one to a
 package that already exists, which is why the first release had to use a token.
+Windows x64 needs no trusted publisher of its own: its addon is built on
+`windows-2025`, smoke-tested by that shard, and bundled into the main `ventiws`
+package.
 
-A release publishes six packages: `ventiws` plus one per platform. A platform
-that fails to build fails the release rather than shipping a version that cannot
-be installed on it, which is what `pnpm stage:publish` checks for and what makes
-the per-shard upload a gate rather than a convenience.
+A release publishes six packages: `ventiws` plus the five optional binding
+packages. A platform that fails to build fails the release rather than shipping a
+version that cannot be installed on it, which is what `pnpm stage:publish` checks
+for and what makes the per-shard upload a gate rather than a convenience.
 
 The same run then creates the GitHub Release, with the changelog sections between
 this tag and the previous one as its notes, marked a prerelease while the version

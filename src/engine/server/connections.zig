@@ -1,7 +1,8 @@
-//! Accept loop and connection admission. One engine thread polls the listener,
+//! Accept loop and connection admission. One engine thread waits for the listener,
 //! claims a bounded slab slot, and hands the stream to a per-connection thread.
 
 const std = @import("std");
+const accept = @import("accept.zig");
 const connection = @import("connection.zig");
 const instance = @import("instance.zig");
 const session = @import("session.zig");
@@ -11,18 +12,11 @@ pub fn run(target: *instance.Instance) void {
     const io = target.io.io();
     while (target.state.load(.acquire) == .listening) {
         const listener = if (target.listener) |*value| value else break;
-        var fds = [_]std.posix.pollfd{.{
-            .fd = listener.socket.handle,
-            .events = std.posix.POLL.IN,
-            .revents = 0,
-        }};
-        const ready = std.posix.poll(&fds, 20) catch 0;
-        if (ready == 0 or (fds[0].revents & std.posix.POLL.IN) == 0) continue;
-        const stream = listener.accept(io) catch |err| switch (err) {
-            error.ConnectionAborted, error.WouldBlock => continue,
-            else => break,
-        };
-        accept_one(target, io, stream);
+        switch (accept.next(io, listener)) {
+            .accepted => |stream| accept_one(target, io, stream),
+            .idle => {},
+            .stop => break,
+        }
     }
     close_all(target, io);
     if (target.listener) |*listener| {

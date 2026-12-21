@@ -74,8 +74,9 @@ supports Zig 0.17 without a local fork.
 
 ## What this does not decide
 
-- Windows support remains absent: no binding is published for it, and Tachyon's
-  engine route is only runtime-tested on Linux.
+- Windows x64 packaging is settled by the separate Windows x64 release work, not
+  by this migration; the development engine route remains runtime-tested on
+  Linux.
 - The compiled capacities (`message_capacity` 64 KiB, `inbound_slots` 64,
   `connection_capacity` 128) and the 64 KiB engine-route burst behavior are
   unchanged by this migration.

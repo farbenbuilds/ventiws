@@ -70,6 +70,11 @@ jobs:
       - name: Run Zig unit tests
         run: zig build test --summary all
 
+      - name: Cross-compile the Windows addons
+        run: |
+          zig build -Dtarget=x86_64-windows --release=safe
+          zig build -Dtarget=x86_64-windows -Dnpm=true -Dengine-addon=false -Dnpm-platform=win32-x64
+
   binding:
     name: Binding lifecycle tests
     runs-on: ubuntu-24.04

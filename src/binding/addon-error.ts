@@ -2,7 +2,10 @@
 /// error a caller sees for an *install* problem, so they have to be actionable by
 /// whoever hits it, which is usually neither the application's author nor the publisher.
 import type { RuntimeName } from "./runtime";
+import { isBundledTarget } from "./target";
 import type { AddonTarget } from "./target";
+
+export type AddonKind = "codec" | "engine";
 
 /// Bun goes through `bun install`, so a Node-only sentence sends those readers to a fix
 /// that does not apply.
@@ -12,20 +15,59 @@ function runtimeHint(runtime: RuntimeName): string {
   return "";
 }
 
+function bundledRuntimeHint(runtime: RuntimeName): string {
+  if (runtime === "bun") return " Use bun install to restore it.";
+
+  return "";
+}
+
+/// Darwin and Windows have no glibc/musl libc selector, so libc wording would send
+/// those readers looking for a mismatch that cannot exist.
+function libcClause(platform: string): string {
+  if (platform === "darwin" || platform === "win32") return "";
+
+  return " or against a different libc";
+}
+
 /// Distinct from a missing one: the artifact exists, so this is a toolchain or libc
 /// change rather than a platform mismatch, and the loader's own error is the whole
-/// diagnosis, which is why it is kept as `cause`.
+/// diagnosis, which is why it is kept as `cause`. Bundled targets name a reinstall
+/// and the development engine addon names only the checkout build.
 export function unloadableAddonMessage(
   path: string,
   platform: string,
   arch: string,
+  target: AddonTarget | undefined,
   runtime: RuntimeName = "node",
+  kind: AddonKind = "codec",
 ): string {
-  return (
+  const expected = target ?? `${platform}-${arch}`;
+
+  const cause =
     `ventiws: the native addon at ${path} was found but could not be loaded, so it was ` +
-    `built for a different ${platform}-${arch} or against a different libc. In a checkout ` +
-    'the fix is "pnpm build:binding"; in an install, a package built for this platform. ' +
-    "The loader's own error is the cause." +
+    `built for a different ${expected}${libcClause(platform)}.`;
+
+  if (kind === "engine") {
+    return (
+      `ventiws: the development engine addon at ${path} was found but could not be loaded, ` +
+      `so it was built for a different ${expected}${libcClause(platform)}. It is built from ` +
+      'a checkout and never installed; run "pnpm build:binding". ' +
+      "The loader's own error is the cause."
+    );
+  }
+
+  if (target !== undefined && isBundledTarget(target)) {
+    return (
+      `${cause} It is bundled in the ventiws package, so an install with a broken copy ` +
+      'needs a reinstall, and a checkout needs "pnpm build:binding". ' +
+      "The loader's own error is the cause." +
+      bundledRuntimeHint(runtime)
+    );
+  }
+
+  return (
+    `${cause} In a checkout the fix is "pnpm build:binding"; in an install, reinstall the ` +
+    "optional binding built for this platform. The loader's own error is the cause." +
     runtimeHint(runtime)
   );
 }
@@ -60,6 +102,15 @@ export function missingAddonMessage(
       `A published ventiws ships a binary for ${published.join(", ")}. In a checkout, ` +
       'the fix is "pnpm build:binding", which builds the addon for this machine.' +
       runtimeHint(runtime)
+    );
+  }
+
+  if (isBundledTarget(target)) {
+    return (
+      `ventiws: the native addon for ${target} is not installed under ${root}. It is ` +
+      "bundled in the ventiws package, so an install missing it is incomplete and needs a " +
+      'reinstall, and a checkout needs "pnpm build:binding".' +
+      bundledRuntimeHint(runtime)
     );
   }
 

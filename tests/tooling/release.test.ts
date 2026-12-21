@@ -129,6 +129,8 @@ test("OIDC, the npm client, and six-package promotion sit on the publish job", (
     "pnpm exec napi-zig publish",
     'node scripts/promote-latest.mjs "${TAG#v}"',
   ]);
+  expect(PUBLISH_JOB).toContain("for dir in npm/ventiws npm/ventiws/@ventiws/*; do");
+  expect(WORKFLOW).toContain("os: windows-2025");
   expect(PUBLISH_JOB).not.toContain("NPM_TOKEN");
 });
 

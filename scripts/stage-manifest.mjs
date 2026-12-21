@@ -10,6 +10,11 @@ export const SCOPE_DIR = "@ventiws";
 export const BINDING_PREFIX = "binding-";
 export const STAGE = join("npm", ADDON);
 
+/// A bundled addon's file name under the main package's `dist` directory.
+export function bundledAddonName(target) {
+  return `${ADDON}-${target}.node`;
+}
+
 /// Repository-only fields. A published manifest carries no build script, no dev
 /// toolchain, and no package-manager pin, because nothing in the tarball can run them.
 const REPO_ONLY = ["scripts", "devDependencies", "packageManager"];
@@ -33,7 +38,7 @@ function writeJson(path, value) {
 /// npm force-inclusion is the only reason `files` does not already name them, and it
 /// does not pull them from the repository: this copy is what puts them in the tarball.
 /// Without it the published page renders as a bare name and version.
-export function stageFiles(targets) {
+export function stageFiles(targets, bundled) {
   if (!existsSync("dist")) {
     throw new Error("stage-publish: dist/ is missing; run tsdown first");
   }
@@ -42,23 +47,33 @@ export function stageFiles(targets) {
 
   for (const file of ["README.md", "LICENSE"]) cpSync(file, join(STAGE, file));
 
-  for (const target of targets)
-    cpSync("README.md", join(STAGE, SCOPE_DIR, `${BINDING_PREFIX}${target}`, "README.md"));
+  for (const target of targets) {
+    const dir = join(STAGE, SCOPE_DIR, `${BINDING_PREFIX}${target}`);
+
+    if (bundled.includes(target)) {
+      cpSync(join(dir, `${ADDON}.node`), join(STAGE, "dist", bundledAddonName(target)));
+      rmSync(dir, { recursive: true, force: true });
+      continue;
+    }
+
+    cpSync("README.md", join(dir, "README.md"));
+  }
 
   for (const file of SCAFFOLDED) rmSync(join(STAGE, file), { force: true });
 }
 
-/// The staged manifest and every platform manifest, all at the release version.
-export function writeManifests(repo, targets) {
+/// The staged manifest and every optional binding manifest, all at the release version.
+export function writeManifests(repo, targets, bundled) {
   const optional = {};
+  const packaged = targets.filter((target) => !bundled.includes(target));
 
-  for (const target of targets) optional[`${SCOPE_DIR}/${BINDING_PREFIX}${target}`] = repo.version;
+  for (const target of packaged) optional[`${SCOPE_DIR}/${BINDING_PREFIX}${target}`] = repo.version;
   const manifest = { ...repo };
 
   for (const key of REPO_ONLY) delete manifest[key];
   writeJson(join(STAGE, "package.json"), { ...manifest, optionalDependencies: optional });
 
-  for (const target of targets) {
+  for (const target of packaged) {
     const path = join(STAGE, SCOPE_DIR, `${BINDING_PREFIX}${target}`, "package.json");
     writeJson(path, { ...readJson(path), version: repo.version });
   }

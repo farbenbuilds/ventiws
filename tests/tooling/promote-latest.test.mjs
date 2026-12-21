@@ -46,7 +46,7 @@ test("promotes all five bindings before ventiws after preflighting all six versi
     log.mockRestore();
   }
 
-  expect(calls.slice(0, 6)).toEqual(
+  expect(calls.slice(0, names.length)).toEqual(
     names.map((name) => [
       "view",
       `${name}@${fixtureVersion}`,
@@ -58,10 +58,11 @@ test("promotes all five bindings before ventiws after preflighting all six versi
   expect(calls.filter(([command]) => command === "dist-tag")).toEqual(
     names.map((name) => ["dist-tag", "add", `${name}@${fixtureVersion}`, "latest"]),
   );
-  expect(calls.slice(6).filter(([command]) => command === "view")).toEqual(
+  expect(calls.slice(names.length).filter(([command]) => command === "view")).toEqual(
     names.map((name) => ["view", name, "dist-tags.latest", "--json", "--prefer-online"]),
   );
   expect([...tags.keys()]).toEqual(names);
+  expect(calls.some((args) => args.join(" ").includes("binding-win32-x64"))).toBe(false);
 });
 
 test("accepts npm 12 singleton array readbacks for versions and latest tags", async () => {

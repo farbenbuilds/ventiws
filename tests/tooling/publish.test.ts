@@ -1,6 +1,6 @@
-// `stage-publish.mjs` gates a release against the platform set a runner actually built,
-// and the history job is the one workflow that writes a branch. Both are publishing
-// concerns: a release that misses a platform and a run that pushes from a pull request.
+// `stage-publish.mjs` gates a release against the platform set a runner actually built.
+// Windows x64 is audited like the others but bundled into the main package, not published
+// as a new separate package.
 
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -10,23 +10,17 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 
 const STAGE_SCRIPT = fileURLToPath(new URL("../../scripts/stage-publish.mjs", import.meta.url));
-const PERF = readFileSync(new URL("../../.github/workflows/perf.yml", import.meta.url), "utf8");
-const PUBLISH_HISTORY = PERF.split(/\n {2}(?=publish-history:)/)[1] ?? "";
-
-const COMPARE_JOB =
-  PERF.split(/\n {2}(?=echo-throughput:)/)[1]?.split(/\n {2}(?=publish-history:)/)[0] ?? "";
-
 const SCOPE = "@ventiws";
 const VERSION = "9.9.9";
 const BINDING = "binding-";
 
-function expectAll(source: string, needles: readonly string[]): void {
-  for (const needle of needles) expect(source).toContain(needle);
-}
-
-type PlatformsManifest = { readonly platforms: readonly string[] };
+type PlatformsManifest = {
+  readonly platforms: readonly string[];
+  readonly bundled: readonly string[];
+};
 
 type StagedManifest = {
+  readonly files?: readonly string[];
   readonly version?: string;
   readonly scripts?: Readonly<Record<string, string>>;
   readonly optionalDependencies?: Readonly<Record<string, string>>;
@@ -37,6 +31,7 @@ const platforms: PlatformsManifest = JSON.parse(
 );
 
 const TARGETS = platforms.platforms;
+const PACKAGED = TARGETS.filter((target) => !platforms.bundled.includes(target)).sort();
 
 /// A tree shaped like the publish job assembles it: the scaffolded manifest, one directory
 /// per built platform, and the bundle `tsdown` produced. `built` is how a failed shard looks.
@@ -45,7 +40,7 @@ function scaffold(built: readonly string[] = TARGETS): string {
   const stage = join(root, "npm", "ventiws");
   writeFileSync(
     join(root, "package.json"),
-    JSON.stringify({ name: "ventiws", version: VERSION, scripts: { build: "x" } }),
+    JSON.stringify({ name: "ventiws", version: VERSION, files: ["dist"], scripts: { build: "x" } }),
   );
   mkdirSync(join(root, "dist"), { recursive: true });
   writeFileSync(join(root, "dist", "index.mjs"), "export {};\n");
@@ -80,20 +75,33 @@ function stagedManifest(root: string): StagedManifest {
   return manifest;
 }
 
-test("a complete tree stages every platform and drops what npm must not carry", () => {
+test("a complete tree bundles Windows and stages only the five optional bindings", () => {
   const root = scaffold();
   expect(runStage(root).code).toBe(0);
   const manifest = stagedManifest(root);
+  const staged = join(root, "npm", "ventiws");
   expect(manifest.version).toBe(VERSION);
-  expect(manifest.optionalDependencies?.[`${SCOPE}/${BINDING}${TARGETS[0]}`]).toBe(VERSION);
-  expect(Object.keys(manifest.optionalDependencies ?? {})).toHaveLength(TARGETS.length);
+  expect(manifest.files).toEqual(["dist"]);
   expect(manifest.scripts).toBeUndefined();
+  expect(Object.keys(manifest.optionalDependencies ?? {}).sort()).toEqual(
+    PACKAGED.map((target) => `${SCOPE}/${BINDING}${target}`),
+  );
+  expect(PACKAGED).toHaveLength(5);
+  expect(Object.keys(manifest.optionalDependencies ?? {})).toHaveLength(5);
+  expect(manifest.optionalDependencies?.[`${SCOPE}/${BINDING}win32-x64`]).toBeUndefined();
 
-  for (const file of ["binding.js", "index.js"])
-    expect(existsSync(join(root, "npm", "ventiws", file))).toBe(false);
+  for (const target of PACKAGED)
+    expect(manifest.optionalDependencies?.[`${SCOPE}/${BINDING}${target}`]).toBe(VERSION);
+
+  expect(readFileSync(join(staged, "dist", "ventiws-win32-x64.node"), "utf8")).toBe(
+    "not a real addon",
+  );
+  expect(existsSync(join(staged, SCOPE, `${BINDING}win32-x64`))).toBe(false);
+
+  for (const file of ["binding.js", "index.js"]) expect(existsSync(join(staged, file))).toBe(false);
 
   for (const file of ["dist/index.mjs", "README.md", "LICENSE"])
-    expect(existsSync(join(root, "npm", "ventiws", file))).toBe(true);
+    expect(existsSync(join(staged, file))).toBe(true);
 });
 
 const FAILURES: ReadonlyArray<readonly [string, readonly string[], readonly string[]]> = [
@@ -102,7 +110,7 @@ const FAILURES: ReadonlyArray<readonly [string, readonly string[], readonly stri
     TARGETS.slice(0, -1),
     [`binding-${TARGETS.at(-1)}`, "declared but not built"],
   ],
-  ["a platform nobody declared is refused", [...TARGETS, "win32-x64"], ["win32-x64"]],
+  ["a platform nobody declared is refused", [...TARGETS, "freebsd-x64"], ["freebsd-x64"]],
 ];
 
 test.each(FAILURES)("%s", (_name, built, needles) => {
@@ -120,28 +128,11 @@ test("a directory whose compile produced no addon is refused", () => {
   expect(result.out).toContain("ventiws.node");
 });
 
-test("only the trusted history job receives write permission and publishes as the bot", () => {
-  expect(PERF).toMatch(/permissions:\n {2}contents: read/);
-  expect(PUBLISH_HISTORY).toMatch(/permissions:\n {6}contents: write/);
-  expect(COMPARE_JOB).not.toContain("contents: write");
-  expectAll(PUBLISH_HISTORY, [
-    "github.event_name != 'pull_request'",
-    "refs/heads/main",
-    "github-actions[bot]",
-    "41898282+github-actions[bot]@users.noreply.github.com",
-    "git -C history push origin HEAD:benchmark-data",
-  ]);
-
-  for (const path of [
-    "bench/contracts/echo_throughput_v2.env",
-    "bench/contracts/echo_throughput_v2.schema.json",
-    "bench/contracts/CONTRACT-v2.md",
-    "scripts/publish-bench-history.mjs",
-  ]) {
-    expect(existsSync(new URL(path, new URL("../../", import.meta.url)))).toBe(true);
-    expect(PERF).toContain(path);
-  }
-
-  expectAll(PERF, ["name: echo-throughput", "schedule:", "cron:", "run: pnpm run bench"]);
-  expect(PERF).not.toMatch(/pnpm run bench --gate/);
+test("a missing Windows addon is refused before it can be bundled", () => {
+  const root = scaffold();
+  rmSync(join(root, "npm", "ventiws", SCOPE, `${BINDING}win32-x64`, "ventiws.node"));
+  const result = runStage(root);
+  expect(result.code).not.toBe(0);
+  expect(result.out).toContain("binding-win32-x64");
+  expect(result.out).toContain("ventiws.node");
 });

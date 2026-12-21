@@ -50,8 +50,9 @@ jobs:
           - name: darwin-arm64
             os: macos-15
             platform: darwin-arm64
-          # No win32-x64 shard: napi-zig 0.3.1 asks for an ABI-less x86_64-windows-none
-          # target that cannot link ws2_32. src/builds/platforms.zig records the reason.
+          - name: win32-x64
+            os: windows-2025
+            platform: win32-x64
     environment:
       name: Release
       url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -82,6 +83,12 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Compile the Windows engine addon
+        # Release shards build only the codec addon; compile the engine route natively
+        # so its Windows accept path cannot rot behind -Dengine-addon=false.
+        if: ${{ matrix.platform == 'win32-x64' }}
+        run: zig build --release=safe
 
       - name: Build the platform package
         run: node scripts/build-bindings.mjs --platform=${{ matrix.platform }}
@@ -195,9 +202,9 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           pattern: bindings-*
-          # Each shard contributes its own `@ventiws/binding-*` directory and an identical
-          # scaffolded `package.json`, so merging on top of each other assembles the one
-          # package the loader resolves against.
+          # Each shard contributes its own `@ventiws/binding-*` directory and a scaffolded
+          # `package.json`; merging them assembles every platform addon for
+          # `stage-publish.mjs` to audit and bundle Windows x64 into the main package.
           merge-multiple: true
           path: npm/ventiws
 
@@ -210,8 +217,9 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build the bundle
-        # No host addon on this runner, and none is needed: the release ships the platform
-        # packages, and tsdown copies an artifact only when a build produced one.
+        # No host addon on this runner, and none is needed: the release ships the five
+        # optional binding packages and bundles Windows x64 into the main package, and
+        # tsdown copies a host artifact only when a build produced one.
         run: pnpm exec tsdown
 
       - name: Check the built declarations
@@ -223,7 +231,8 @@ jobs:
       - name: Pack the tarballs
         # `napi-zig publish` packs its own tarballs and deletes each one, so a real run
         # leaves nothing to inspect. Packing here also makes these archives what a failed
-        # publish is reviewed with.
+        # publish is reviewed with; the six are the main package and the five staged
+        # bindings, with the bundled Windows addon inside `npm/ventiws/dist`.
         run: |
           mkdir -p pnpm-pack
           for dir in npm/ventiws npm/ventiws/@ventiws/*; do

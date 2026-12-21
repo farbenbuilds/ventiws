@@ -9,20 +9,36 @@ export type AddonTarget =
   | "linux-arm64-gnu"
   | "linux-x64-musl"
   | "darwin-x64"
-  | "darwin-arm64";
+  | "darwin-arm64"
+  | "win32-x64";
 
 /// The npm scope the binding packages live under. A name prefix, not a directory.
 export const ADDON_SCOPE = "@ventiws";
 
 /// Every target `src/builds/platforms.zig` builds; the loader cannot ask the build
-/// graph, so `tests/tooling/publish-platforms.test.ts` holds this copy to that list.
+/// graph, so `tests/tooling/artifacts.test.ts` holds this copy to that list.
 export const PUBLISHED_TARGETS: readonly AddonTarget[] = [
   "linux-x64-gnu",
   "linux-arm64-gnu",
   "linux-x64-musl",
   "darwin-x64",
   "darwin-arm64",
+  "win32-x64",
 ];
+
+/// Targets whose addon ships inside the main `ventiws` package under `dist` instead of
+/// as a separately published optional binding package.
+export const BUNDLED_TARGETS: readonly AddonTarget[] = ["win32-x64"];
+
+/// Whether `target` resolves from the main package's `dist` rather than a binding package.
+export function isBundledTarget(target: AddonTarget): boolean {
+  return BUNDLED_TARGETS.includes(target);
+}
+
+/// The bundled addon's file name under the main package's `dist` directory.
+export function bundledAddonName(target: AddonTarget): string {
+  return `ventiws-${target}.node`;
+}
 
 /// The package carrying the addon for `target`, e.g. `@ventiws/binding-darwin-arm64`.
 export function bindingPackageName(target: AddonTarget): string {
@@ -30,8 +46,8 @@ export function bindingPackageName(target: AddonTarget): string {
 }
 
 /// `undefined` separates "this platform has no binary, so read the published list" from
-/// "the binary is here and will not load", which have different remedies. Darwin takes
-/// no libc suffix because its addons link the system libc.
+/// "the binary is here and will not load", which have different remedies. Darwin and
+/// Windows take no libc selector because they have no glibc/musl split.
 export function addonTarget(
   nodePlatform: string,
   nodeArch: string,
@@ -39,7 +55,8 @@ export function addonTarget(
 ): AddonTarget | undefined {
   if (nodePlatform === "darwin") return darwinTarget(nodeArch);
 
-  // Windows resolves to nothing: the pinned toolchain cannot link a Windows target.
+  if (nodePlatform === "win32") return nodeArch === "x64" ? "win32-x64" : undefined;
+
   if (nodePlatform !== "linux") return undefined;
 
   if (nodeArch === "x64") return `linux-x64-${libc}`;

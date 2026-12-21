@@ -10,7 +10,6 @@ const cleanup = @import("server_cleanup.zig");
 const connections = @import("connections.zig");
 const instance = @import("instance.zig");
 const options = @import("options.zig");
-const ports = @import("ports.zig");
 
 /// Builds the engine server around an already-trusted configuration.
 pub fn create(config: options.ServerConfig, dispatch: napi.Callback, env: napi.Env) !u40 {
@@ -48,7 +47,7 @@ pub fn listen(target: *instance.Instance) !void {
         .kernel_backlog = info.backlog,
         .reuse_address = true,
     }) catch |err| return err;
-    target.bound_port = ports.bound_port(listener.socket.handle) orelse info.port;
+    target.bound_port = listener.socket.address.getPort();
     target.listener = listener;
     target.state.store(.listening, .release);
     target.runner = std.Thread.spawn(.{}, run_engine, .{target}) catch |err| {

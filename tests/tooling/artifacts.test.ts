@@ -4,22 +4,29 @@
 
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { PUBLISHED_TARGETS } from "../../src/binding/target";
+import { BUNDLED_TARGETS, PUBLISHED_TARGETS } from "../../src/binding/target";
 
 const ROOT = new URL("../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, ROOT), "utf8");
 const PLATFORM_MANIFEST = read("src/builds/platforms.json");
 const PLATFORMS_ZIG = read("src/builds/platforms.zig");
 const PUBLISH_YML = read(".github/workflows/publish.yml");
+const ZIG_TEST_YML = read(".github/workflows/zig-test.yml");
 const BINDINGS_SCRIPT = read("scripts/build-bindings.mjs");
 const STAGE_SCRIPT = read("scripts/stage-publish.mjs");
 
-type PlatformsManifest = { readonly platforms: string[] };
+type PlatformsManifest = { readonly platforms: string[]; readonly bundled: string[] };
 
 function declaredPlatforms(): string[] {
   const manifest: PlatformsManifest = JSON.parse(PLATFORM_MANIFEST);
 
   return manifest.platforms.sort();
+}
+
+function declaredBundled(): string[] {
+  const manifest: PlatformsManifest = JSON.parse(PLATFORM_MANIFEST);
+
+  return [...manifest.bundled].sort();
 }
 
 type Shard = { readonly os: string; readonly platform: string };
@@ -44,7 +51,10 @@ function scheduledTargets(): string[] {
 
 test("the manifest, the build graph, and the loader declare the same platforms", () => {
   expect(declaredPlatforms()).toEqual([...PUBLISHED_TARGETS].sort());
+  expect(declaredBundled()).toEqual([...BUNDLED_TARGETS].sort());
+  expect(BUNDLED_TARGETS.every((target) => PUBLISHED_TARGETS.includes(target))).toBe(true);
   expect(PLATFORMS_ZIG).toContain("platforms.json");
+  expect(PLATFORMS_ZIG).toContain("bundled");
   expect(PLATFORMS_ZIG).not.toMatch(/pub const published/);
 });
 
@@ -52,6 +62,7 @@ test("the release gate reads the manifest, not a shard's scaffold", () => {
   // Reading `optionalDependencies` out of the merged scaffold rejected a complete
   // release: the merged manifest names one platform, the release built all of them.
   expect(STAGE_SCRIPT).toContain("src/builds/platforms.json");
+  expect(STAGE_SCRIPT).toContain("bundled");
   expect(STAGE_SCRIPT).not.toContain("optionalDependencies ?? {}");
 });
 
@@ -63,6 +74,7 @@ test("every published platform is built on a native runner in the release workfl
     ["linux-arm64-gnu", "ubuntu-24.04-arm"],
     ["darwin-x64", "macos-15-intel"],
     ["darwin-arm64", "macos-15"],
+    ["win32-x64", "windows-2025"],
   ]);
 
   const shards = scheduledShards();
@@ -87,6 +99,16 @@ test("the build script narrows the platform list and the release mode", () => {
   expect(BINDINGS_SCRIPT).toContain('"--release=safe"');
   expect(BINDINGS_SCRIPT).toContain('"-Dengine-addon=false"');
   expect(BINDINGS_SCRIPT).not.toContain('"--release=fast"');
+});
+
+test("the Zig unit job cross-compiles the Windows addons", () => {
+  expect(ZIG_TEST_YML).toContain("zig build -Dtarget=x86_64-windows --release=safe");
+});
+
+test("the Windows publish shard compiles the engine addon natively", () => {
+  expect(PUBLISH_YML).toContain("name: Compile the Windows engine addon");
+  expect(PUBLISH_YML).toMatch(/if:.*matrix\.platform == 'win32-x64'/);
+  expect(PUBLISH_YML).toContain("zig build --release=safe");
 });
 
 test("the staged packages are build output, not source", () => {
