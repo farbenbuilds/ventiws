@@ -1,15 +1,15 @@
 //! The receive half of RFC 7692: the state of a message that may be compressed. A compressed
 //! message's frames concatenate and are inflated once, at the final fragment, which is what
-//! `staged` is for: the engine's inflate is one-shot, not streaming. The flag lives here because
+//! `staged` is for: Tachyon's inflater is one-shot, not streaming. The flag lives here because
 //! it is a property of *this* message, latched from the RSV1 bit of its first frame, while
 //! whether RSV1 may mean anything is a connection property arriving as `compressible`.
+
 const std = @import("std");
-const build_options = @import("build_options");
-const compression = if (build_options.engine) @import("uWebZockets").compression_stream else @import("compression.zig");
+const tachyon = @import("tachyon");
+const capacities = @import("capacities.zig");
 const deflate = @import("deflate.zig");
 const events = @import("events.zig");
 const growth = @import("growth.zig");
-const capacities = @import("capacities.zig");
 const rsv1 = @import("rsv1.zig");
 
 /// `CorruptPayload` is a peer's bytes that are not the message they claimed to be and
@@ -23,22 +23,25 @@ pub const Message = struct {
 
     /// The compressed payload, not yet inflated: one stream split across the frames.
     staged: growth.buffer(u8) = .{},
-    /// The stream's own storage, which `write` copies into. Separate from `staged` because
-    /// the stream is opened once at the end, so the two cannot be the same memory.
-    input: growth.buffer(u8) = .{},
-    /// The libdeflate engine, built on the connection's first compressed message and reused
-    /// after it, so a peer that compresses every message does not malloc and free an engine
-    /// for each one.
-    stream: ?compression.DecompressionStream = null,
+    /// Tachyon's decoder storage, allocated on the first compressed message and reused.
+    storage: ?*tachyon.InflaterStorage = null,
+    inflater: ?tachyon.Inflater = null,
+    /// The window bits negotiated for the peer's compressor, 8..15.
+    window_bits: u4 = 15,
+
     pub fn init(compressible: bool) Message {
         return .{ .compressible = compressible };
     }
 
+    pub fn init_windowed(compressible: bool, window_bits: u4) Message {
+        return .{ .compressible = compressible, .window_bits = window_bits };
+    }
+
     pub fn deinit(message: *Message) void {
-        if (message.stream) |*open| open.deinit();
-        message.stream = null;
+        if (message.storage) |storage| allocator.destroy(storage);
+        message.storage = null;
+        message.inflater = null;
         message.staged.deinit();
-        message.input.deinit();
     }
 
     pub fn is_compressed(message: *const Message) bool {
@@ -63,48 +66,58 @@ pub const Message = struct {
         message.staged.clear();
     }
 
-    /// Restores the stripped octets and inflates into `out`, which grows into the ceiling
-    /// rather than starting at it: sizing it to `maxPayload` would allocate a connection's
-    /// whole 100 MiB default the first time it received a compressed message. A message
-    /// that still does not fit at the ceiling is a 1009 rather than a short one.
+    /// Inflates the staged stream into `out`, growing into the ceiling rather than starting
+    /// at it. Tachyon latches a short-output failure; the no-context-takeover contract lets
+    /// this reset the decoder and retry with a larger buffer.
     pub fn inflate(message: *Message, out: *growth.buffer(u8), ceiling: usize) Error![]const u8 {
-        const total = try std.math.add(usize, message.staged.length, deflate.restore_len);
-        message.staged.grow(deflate.restore_len, total) catch return error.TooLarge;
-        const tail = message.staged.tail(deflate.restore_len);
-        @memcpy(tail[0..deflate.sync_flush_tail.len], &deflate.sync_flush_tail);
-        @memcpy(tail[deflate.sync_flush_tail.len..], &deflate.final_empty_block);
-        try message.input.reserve(total, total);
-        const stream = try message.engine();
-
-        stream.write(message.staged.written()) catch return error.TooLarge;
+        if (out.items.len == 0) {
+            const floor = @max(@min(capacities.message_floor, ceiling), 1);
+            out.reserve(floor, ceiling) catch return error.OutOfMemory;
+        }
+        const inflater = try message.engine();
         while (true) {
-            if (stream.finish(out.items)) |plain| {
-                return plain;
-            } else |err| switch (err) {
-                // Grow and retry rather than pre-checking the ceiling: libdeflate knows the
-                // inflated length and this does not, so asking it sizes the output once.
-                error.BufferTooSmall => {
-                    const step = try std.math.mul(usize, out.items.len, 2);
-                    out.reserve(@max(step, capacities.message_floor), ceiling) catch return error.TooLarge;
+            const plain = inflater.decompress(message.staged.written(), out.items) catch |err| switch (err) {
+                error.MessageTooLarge, error.OutputTooShort => {
+                    if (out.items.len >= ceiling) {
+                        _ = inflater.reset() catch {};
+                        return error.TooLarge;
+                    }
+                    const doubled = std.math.mul(usize, out.items.len, 2) catch ceiling;
+                    _ = inflater.reset() catch return error.CorruptPayload;
+                    out.reserve(@min(doubled, ceiling), ceiling) catch return error.OutOfMemory;
+                    continue;
                 },
-                else => return error.CorruptPayload,
-            }
+                error.InvalidCompressedData,
+                error.CompressionFailed,
+                error.UnsupportedWindowBits,
+                error.SizeOverflow,
+                error.AliasedBuffer,
+                => {
+                    _ = inflater.reset() catch {};
+                    return error.CorruptPayload;
+                },
+            };
+            return plain;
         }
     }
 
-    /// A rewind is what a finished pass leaves behind: the borrow of `input`, which
-    /// `reserve` may have moved, the write cursor, and the closed flag.
-    fn engine(message: *Message) Error!*compression.DecompressionStream {
-        if (message.stream) |*open| {
-            open.input = message.input.items;
-            open.input_length = 0;
-            open.closed = false;
-            return open;
-        }
-        message.stream = compression.DecompressionStream.init(
-            .deflate_raw,
-            message.input.items,
-        ) catch return error.OutOfMemory;
-        return &message.stream.?;
+    fn engine(message: *Message) Error!*tachyon.Inflater {
+        if (message.inflater) |*inflater| return inflater;
+        const storage = allocator.create(tachyon.InflaterStorage) catch return error.OutOfMemory;
+        errdefer allocator.destroy(storage);
+        message.inflater = tachyon.Inflater.init(storage, .{
+            .window_bits = message.window_bits,
+            .no_context_takeover = true,
+        }) catch |err| switch (err) {
+            error.UnsupportedWindowBits => return error.CorruptPayload,
+            error.MessageTooLarge, error.OutputTooShort => return error.TooLarge,
+            error.SizeOverflow => return error.Overflow,
+            else => return error.CorruptPayload,
+        };
+        message.storage = storage;
+        return &message.inflater.?;
     }
 };
+
+/// The process allocator: a codec is only touched on the Node main thread.
+const allocator = std.heap.smp_allocator;

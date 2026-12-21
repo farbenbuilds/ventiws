@@ -1,11 +1,12 @@
-/// `permessage-deflate` both ways under `ws`'s rules, one deliberate divergence: a below-15
-/// `*_max_window_bits` is declined, because one-shot libdeflate emits only a full window.
+/// `permessage-deflate` both ways under `ws`'s rules. Tachyon's native codec emits
+/// valid DEFLATE for every negotiated 8..15-bit window, so windows are echoed.
 
 import type { NormalizedPerMessageDeflate } from "../../types/options";
-import type { ParsedExtension } from "./grammar";
-import { formatExtension } from "./format";
-import { NO_CONTEXT_TAKEOVER, PERMESSAGE_DEFLATE } from "./negotiated";
+import { isNumberValue } from "../scalars";
 import { declines } from "./decline";
+import { formatExtension } from "./format";
+import type { ParsedExtension } from "./grammar";
+import { NO_CONTEXT_TAKEOVER, PERMESSAGE_DEFLATE } from "./negotiated";
 import { normalizeParameters, WINDOW_BITS, type Normalized } from "./params";
 
 export type AcceptedDeflate = {
@@ -13,6 +14,9 @@ export type AcceptedDeflate = {
   /// In the order `ws` writes them, which is what a `ws` peer's tests compare against.
   readonly parameters: DeflateParameters;
   readonly header: string;
+  /// Window bits this side uses to compress (`deflate`) and decompress (`inflate`).
+  readonly deflateWindowBits: number;
+  readonly inflateWindowBits: number;
 };
 
 export type DeflateParameters = {
@@ -22,19 +26,12 @@ export type DeflateParameters = {
   client_max_window_bits?: string;
 };
 
-/// Picks one of a client's offers, or refuses every one of them. A refusal is returned
-/// rather than thrown: a 400 on the socket and a `wsClientError` event are its two
-/// destinations and the caller picks.
-export type DeflateNegotiation =
-  | { readonly accepted: AcceptedDeflate }
-  | { readonly refusal: string };
-
-/// What a server answers. `null` is not an error: RFC 7692 lets either end ignore an
-/// extension. Only an offer that was made and turned out unusable is a 400.
+/// `null` is not an error: RFC 7692 lets either end ignore an extension; only an
+/// offer that was made and turned out unusable is a 400.
 export function acceptAsServer(
   offers: readonly ParsedExtension[],
   options: NormalizedPerMessageDeflate | false,
-): DeflateNegotiation | null {
+): { readonly accepted: AcceptedDeflate } | { readonly refusal: string } | null {
   if (options === false) return null;
 
   if (offers.length === 0) return null;
@@ -46,9 +43,7 @@ export function acceptAsServer(
       return { refusal: "Invalid or unacceptable Sec-WebSocket-Extensions header" };
     }
 
-    if (declines(options, normalized)) continue;
-
-    return { accepted: answer(options, normalized) };
+    if (!declines(options, normalized)) return { accepted: answerAsServer(options, normalized) };
   }
 
   return { refusal: "Invalid or unacceptable Sec-WebSocket-Extensions header" };
@@ -63,9 +58,7 @@ export function acceptAsClient(
   if (options === false) return null;
   const normalized = normalizeParameters(response.parameters, false);
 
-  if (normalized === null) {
-    return { refusal: "Invalid Sec-WebSocket-Extensions header" };
-  }
+  if (normalized === null) return { refusal: "Invalid Sec-WebSocket-Extensions header" };
 
   // The inflater is one-shot: a server reusing its window makes the second message undecodable.
   if (normalized.server_no_context_takeover !== true) {
@@ -78,56 +71,77 @@ export function acceptAsClient(
 
   const asked = normalized.client_max_window_bits;
 
-  if (asked === undefined) return { accepted: answer(options, normalized) };
-
-  // A valueless form here is a server that declined to choose, which RFC 7692
-  // section 7.1.2.1 forbids. `acceptAsServer` never emits one, so this only fires
-  // against a non-conforming peer.
+  // RFC 7692 section 7.1.2.1 forbids a valueless client_max_window_bits in a response.
   if (asked === true) return { refusal: 'Value must be specified for "client_max_window_bits"' };
   const wanted = options.clientMaxWindowBits;
 
-  if (wanted === false) {
-    return { refusal: 'Unexpected or invalid parameter "client_max_window_bits"' };
+  if (asked !== undefined) {
+    if (wanted === false) {
+      return { refusal: 'Unexpected or invalid parameter "client_max_window_bits"' };
+    }
+
+    if (isNumberValue(wanted) && asked > wanted) {
+      return { refusal: 'Unexpected or invalid parameter "client_max_window_bits"' };
+    }
   }
 
-  if (wanted !== undefined && asked > wanted) {
-    return { refusal: 'Unexpected or invalid parameter "client_max_window_bits"' };
-  }
-
-  if (asked < WINDOW_BITS) {
-    // Refused, not silently accepted: a wider window would emit a stream the peer's
-    // inflater rejects mid-message.
-    return { refusal: "Server requested a window this implementation cannot use" };
-  }
-
-  return { accepted: answer(options, normalized) };
+  return { accepted: answerAsClient(options, normalized) };
 }
 
-/// 15 is the only window libdeflate emits, so only a client window below it is written.
-function narrowClientWindow(
-  parameters: DeflateParameters,
-  option: number | false | undefined,
-): void {
-  if (option === false || option === undefined || option >= WINDOW_BITS) return;
-  parameters.client_max_window_bits = String(option);
-}
+function answerAsServer(options: NormalizedPerMessageDeflate, offer: Normalized): AcceptedDeflate {
+  const serverWindow = isNumberValue(options.serverMaxWindowBits)
+    ? options.serverMaxWindowBits
+    : offer.server_max_window_bits;
 
-/// This codec's own two parameters and nothing else, deliberately not a subset of the
-/// offer: RFC 7692 section 7.1.2.2 lets a server answer with unoffered parameters and
-/// `ws` accepts both `no_context_takeover` ones unasked, so the header states what this
-/// side will do. Context takeover is always declined: a one-shot codec carrying a window
-/// would corrupt the second message.
-function answer(options: NormalizedPerMessageDeflate, offer: Normalized): AcceptedDeflate {
+  const clientWindow = isNumberValue(options.clientMaxWindowBits)
+    ? options.clientMaxWindowBits
+    : undefined;
+
   const parameters: DeflateParameters = { ...NO_CONTEXT_TAKEOVER };
 
-  if (offer.server_no_context_takeover) parameters.server_no_context_takeover = "";
-  // The server window is never written: 15 is all this compressor emits, and a below-15
-  // option is declined by `serverWindowUsable` before an answer is built.
-  narrowClientWindow(parameters, options.clientMaxWindowBits);
+  if (serverWindow !== undefined) parameters.server_max_window_bits = String(serverWindow);
 
+  if (clientWindow !== undefined) parameters.client_max_window_bits = String(clientWindow);
+
+  return accepted(parameters, serverWindow ?? WINDOW_BITS, clientWindow ?? WINDOW_BITS);
+}
+
+function answerAsClient(
+  options: NormalizedPerMessageDeflate,
+  response: Normalized,
+): AcceptedDeflate {
+  const asked = response.client_max_window_bits;
+
+  const clientWindow = isNumberValue(asked)
+    ? asked
+    : isNumberValue(options.clientMaxWindowBits)
+      ? options.clientMaxWindowBits
+      : WINDOW_BITS;
+
+  const serverWindow = response.server_max_window_bits ?? WINDOW_BITS;
+  const parameters: DeflateParameters = { ...NO_CONTEXT_TAKEOVER };
+
+  if (response.server_max_window_bits !== undefined) {
+    parameters.server_max_window_bits = String(response.server_max_window_bits);
+  }
+
+  if (asked !== undefined || isNumberValue(options.clientMaxWindowBits)) {
+    parameters.client_max_window_bits = String(clientWindow);
+  }
+
+  return accepted(parameters, clientWindow, serverWindow);
+}
+
+function accepted(
+  parameters: DeflateParameters,
+  deflateWindowBits: number,
+  inflateWindowBits: number,
+): AcceptedDeflate {
   return {
     name: PERMESSAGE_DEFLATE,
     parameters,
     header: formatExtension(PERMESSAGE_DEFLATE, parameters),
+    deflateWindowBits,
+    inflateWindowBits,
   };
 }

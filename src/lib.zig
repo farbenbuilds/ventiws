@@ -1,6 +1,6 @@
 //! The published addon's root. It always carries the codec and the compile-time limits;
 //! the engine exports are present only when this build is the development engine addon,
-//! so the published binary imports neither uWebZockets nor its vendored TLS and QUIC.
+//! so the published binary imports neither the Tachyon engine surface nor its transport.
 
 const napi = @import("napi-zig");
 const build_options = @import("build_options");
@@ -16,7 +16,7 @@ comptime {
     napi.module(@This());
 }
 
-/// Version of the pinned uWebZockets engine this tree is built against, for example "2.0.0".
+/// Version of the pinned Tachyon engine this tree is built against, for example "0.1.6".
 pub fn engine_version() []const u8 {
     return build_options.engine_version;
 }

@@ -1,10 +1,11 @@
 {
-  description = "ventiws / A NodeJS WebSocket wrapper for µWebZockets";
+  description = "ventiws / A NodeJS WebSocket wrapper for Tachyon";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     flake-parts.url = "github:hercules-ci/flake-parts";
     zig-overlay.url = "github:mitchellh/zig-overlay";
+    zig-overlay.inputs.nixpkgs.follows = "nixpkgs";
     zon2nix.url = "github:jcollie/zon2nix";
   };
 
@@ -28,25 +29,13 @@
       }: let
         lib = pkgs.lib;
         isLinux = pkgs.stdenv.hostPlatform.isLinux;
-        pkgsMusl =
-          if isLinux
-          then pkgs.pkgsMusl
-          else null;
 
-        zig = inputs.zig-overlay.packages.${system}."0.16.0" or pkgs.zig;
+        zig = inputs.zig-overlay.packages.${system}."0.17.1";
         # zon2nix does not publish packages for every supported Darwin system.
         zon2nixPackage = (inputs.zon2nix.packages.${system} or {}).zon2nix or null;
 
         pnpm = pkgs.callPackage ./nix/pnpm.nix {};
-        pnpmMusl =
-          if isLinux
-          then pkgsMusl.callPackage ./nix/pnpm.nix {}
-          else null;
 
-        # nixos-26.05 still carries 24.21.0, which predates the October 2026
-        # security release. CI and the package engine floor use the fixed patch
-        # releases; this shell follows when nixpkgs carries a buildable 24.22.1.
-        # https://nodejs.org/en/blog/vulnerability/october-2026-security-releases
         hostPackages = [
           zig
           pkgs.zls
@@ -54,34 +43,36 @@
           pkgs.typescript-language-server
         ];
 
-        mkDevShell = packagePkgs: pnpmPackage: let
-          # Zig cannot detect the host glibc from inside the Nix store, so the
-          # default target pins the libc version explicitly. uWebZockets reads
-          # the same variable for its own build graph.
-          hostPlatform = packagePkgs.stdenv.hostPlatform;
-          zigTarget =
-            if !hostPlatform.isLinux
-            then null
-            else if hostPlatform.isMusl
-            then "${hostPlatform.parsed.cpu.name}-linux-musl"
-            else "${hostPlatform.parsed.cpu.name}-linux-gnu.${packagePkgs.glibc.version}";
-        in
-          packagePkgs.mkShell (
+        # Zig cannot detect the host glibc from inside the Nix store, so the
+        # default target pins the libc version explicitly. The musl shell only
+        # changes that target and reuses the cached host Node and pnpm instead
+        # of building the whole dependency stack for musl.
+        hostPlatform = pkgs.stdenv.hostPlatform;
+        cpu = hostPlatform.parsed.cpu.name;
+        defaultTarget =
+          if !isLinux
+          then null
+          else if hostPlatform.isMusl
+          then "${cpu}-linux-musl"
+          else "${cpu}-linux-gnu.${pkgs.glibc.version}";
+        muslTarget =
+          if isLinux
+          then "${cpu}-linux-musl"
+          else null;
+
+        mkDevShell = zigTarget:
+          pkgs.mkShell (
             {
               packages =
                 hostPackages
                 ++ [
-                  packagePkgs.nodejs
-                  pnpmPackage
+                  pkgs.nodejs
+                  pnpm
                 ]
                 ++ lib.optional (zon2nixPackage != null) zon2nixPackage;
-
-              # The engine compiles BoringSSL, lsquic, libdeflate, and zlib with
-              # `zig cc` and `zig c++` from pinned package dependencies, so the
-              # shell needs no CMake, Ninja, Perl, patch, or system zlib.
             }
             // lib.optionalAttrs (zigTarget != null) {
-              UWEBZOCKETS_DEFAULT_TARGET = zigTarget;
+              VENTIWS_DEFAULT_TARGET = zigTarget;
             }
           );
       in {
@@ -89,10 +80,10 @@
 
         devShells =
           {
-            default = mkDevShell pkgs pnpm;
+            default = mkDevShell defaultTarget;
           }
           // lib.optionalAttrs isLinux {
-            musl = mkDevShell pkgsMusl pnpmMusl;
+            musl = mkDevShell muslTarget;
           };
 
         checks.format =

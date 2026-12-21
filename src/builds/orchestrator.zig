@@ -1,7 +1,6 @@
 const std = @import("std");
 const napi_zig = @import("napi_zig");
 const default_target = @import("targets/default.zig");
-const libdeflate = @import("libdeflate.zig");
 const platforms = @import("platforms.zig");
 const testing = @import("testing.zig");
 const vendor = @import("vendor.zig");
@@ -14,10 +13,7 @@ pub fn inject(b: *std.Build) void {
 
     const napi_dep = b.dependency("napi_zig", .{});
     const engine_dep = vendor.engine_dependency(b, target, optimize);
-    const engine = engine_dep.module("uWebZockets");
-    const zslay_dep = b.dependency("zslay", .{ .target = target, .optimize = optimize });
-    const zslay = zslay_dep.module("zslay");
-    const deflate = libdeflate.build(b, target, optimize);
+    const tachyon = engine_dep.module("tachyon");
 
     const version = vendor.engine_version(b, engine_dep);
     const public_options = options_module(b, version, false);
@@ -29,8 +25,7 @@ pub fn inject(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
         .imports = &.{
-            .{ .name = "zslay", .module = zslay },
-            .{ .name = "libdeflate", .module = deflate.module },
+            .{ .name = "tachyon", .module = tachyon },
             .{ .name = "build_options", .module = public_options },
         },
         // The npm config only takes effect under `-Dnpm=true`, which the release build
@@ -41,15 +36,18 @@ pub fn inject(b: *std.Build) void {
         // the toolchain would generate here is also not the one that ships.
         .npm = .{
             .scope = platforms.scope,
-            .description = "A drop-in replacement for ws for Node.js, built on the first-party µWebZockets Zig engine via napi-zig.",
+            .description = "A drop-in replacement for ws for Node.js, built on the first-party Tachyon Zig engine via napi-zig.",
             .license = "MIT",
             .repository = "farbenbuilds/ventiws",
             .platforms = platforms.resolve(b),
         },
     });
+    // Upstream napi-zig hardcodes ReleaseFast for its npm cross-compiles; re-apply the
+    // optimize mode the build was asked for so a release shard stays ReleaseSafe.
+    apply_optimize(b, optimize);
 
     // The engine addon is a development, test, and benchmark artifact. A release builds
-    // only the codec addon, so the engine and its TLS/QUIC archives never enter a shard.
+    // only the codec addon, so the engine route never enters a shard.
     const with_engine = b.option(
         bool,
         "engine-addon",
@@ -62,8 +60,7 @@ pub fn inject(b: *std.Build) void {
             .target = target,
             .optimize = optimize,
             .imports = &.{
-                .{ .name = "uWebZockets", .module = engine },
-                .{ .name = "zslay", .module = zslay },
+                .{ .name = "tachyon", .module = tachyon },
                 .{ .name = "build_options", .module = engine_options },
             },
         });
@@ -71,12 +68,22 @@ pub fn inject(b: *std.Build) void {
 
     testing.inject(b, .{
         .napi = napi_dep,
-        .engine = engine,
-        .zslay = zslay,
+        .tachyon = tachyon,
         .options = engine_options,
         .target = target,
         .optimize = optimize,
     });
+}
+
+/// Upstream napi-zig's npm cross-compile path ignores `options.optimize`, so the
+/// generated platform artifacts are corrected to the requested mode here.
+fn apply_optimize(b: *std.Build, optimize: std.lang.Optimize) void {
+    for (b.getInstallStep().dependencies.items) |step| {
+        const install = step.cast(std.Build.Step.InstallArtifact) orelse continue;
+        if (!std.mem.eql(u8, install.artifact.name, "ventiws")) continue;
+        install.artifact.root_module.optimize = optimize;
+        if (optimize == .debug) install.artifact.root_module.strip = false;
+    }
 }
 
 /// A build-options module per addon: the codec-only addon reports the engine absent, and
@@ -85,6 +92,7 @@ fn options_module(b: *std.Build, version: []const u8, engine: bool) *std.Build.M
     const options = b.addOptions();
     options.addOption([]const u8, "engine_version", version);
     options.addOption(bool, "engine", engine);
-    options.addOption(bool, "http3", engine);
+    // Tachyon is an HTTP/1.1 WebSocket engine; HTTP/3 has no implementation there.
+    options.addOption(bool, "http3", false);
     return options.createModule();
 }

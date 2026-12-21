@@ -94,6 +94,8 @@ export function completeUpgrade(
     // it, so a codec built for an uncompressed connection refuses a compressed frame
     // with 1002.
     acceptedState.compressible = extensions !== null;
+    acceptedState.deflateWindowBits = extensions?.deflateWindowBits ?? 15;
+    acceptedState.inflateWindowBits = extensions?.inflateWindowBits ?? 15;
 
     if (extensions) acceptedState.extensions = extensions.header;
     acceptedState.threshold = thresholdOf(state.normalizedOptions.perMessageDeflate);

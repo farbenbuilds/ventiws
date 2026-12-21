@@ -37,11 +37,11 @@ pub fn slot_table(comptime capacity: usize, comptime T: type) type {
         const Self = @This();
 
         slots: [capacity]std.atomic.Value(?*T) =
-            [_]std.atomic.Value(?*T){std.atomic.Value(?*T).init(null)} ** capacity,
+            @splat(std.atomic.Value(?*T).init(null)),
         envs: [capacity]std.atomic.Value(?c.napi_env) =
-            [_]std.atomic.Value(?c.napi_env){std.atomic.Value(?c.napi_env).init(null)} ** capacity,
+            @splat(std.atomic.Value(?c.napi_env).init(null)),
         generations: [capacity]std.atomic.Value(u32) =
-            [_]std.atomic.Value(u32){std.atomic.Value(u32).init(0)} ** capacity,
+            @splat(std.atomic.Value(u32).init(0)),
         claimed: std.atomic.Value(u32) = .init(0),
 
         /// Reserves the lowest free slot. The CAS loop terminates because `claimed` only

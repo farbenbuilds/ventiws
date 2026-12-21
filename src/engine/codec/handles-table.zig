@@ -25,7 +25,7 @@ pub const Slot = struct {
 };
 
 /// Written only by create/destroy on each environment's own thread, read through checked handles.
-pub var table: [capacities.codec_capacity]Slot = [_]Slot{.{}} ** capacities.codec_capacity;
+pub var table: [capacities.codec_capacity]Slot = @splat(.{});
 
 /// Live codecs, for a test that asserts the table is balanced.
 pub fn live_count() usize {

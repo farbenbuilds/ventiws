@@ -12,7 +12,7 @@ describe("engine path matching", () => {
   it("treats every Zig source as engine-relevant, at any depth", () => {
     expect(isEnginePath("src/engine/server/connections.zig")).toBe(true);
     expect(isEnginePath("build.zig")).toBe(true);
-    expect(isEnginePath("zig-pkg/uWebZockets-1.7.0/src/ws/socket.zig")).toBe(true);
+    expect(isEnginePath("zig-pkg/tachyon-0.1.6-YdCJ/src/socket.zig")).toBe(true);
   });
 
   it("treats the harness and its toolchain as engine-relevant", () => {

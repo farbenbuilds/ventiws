@@ -19,6 +19,8 @@ export type NativeCodecAddon = {
     maxPayload: number,
     maxFragments: number,
     permessageDeflate: number,
+    deflateWindowBits: number,
+    inflateWindowBits: number,
   ): bigint;
   codecDestroy(handle: bigint): void;
   /// Returns bytes consumed, or a negative `codec.ts` outcome ordinal.

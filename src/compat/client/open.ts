@@ -59,7 +59,11 @@ export function onUpgrade(
   state.extensions = response.headers["sec-websocket-extensions"] ?? "";
   // Set before `attachSocket`, because the codec reads it there: a codec built for an
   // uncompressed connection refuses a compressed frame with 1002.
-  state.compressible = extension.accepted !== null;
+  const accepted = extension.accepted;
+
+  state.compressible = accepted !== null;
+  state.deflateWindowBits = accepted?.deflateWindowBits ?? 15;
+  state.inflateWindowBits = accepted?.inflateWindowBits ?? 15;
   // The deadline was the handshake's: `ws` leaves an open socket with no read deadline.
   socket.setTimeout(0);
   // `head` is what followed the response head, so a frame sharing the read with the 101

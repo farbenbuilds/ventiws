@@ -56,6 +56,8 @@ export function createSocketState(): SocketState {
     pendingSend: null,
     bufferedExtra: 0,
     compressible: false,
+    deflateWindowBits: 15,
+    inflateWindowBits: 15,
     threshold: 0,
     autoPong: true,
     generateMask: null,

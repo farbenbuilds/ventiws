@@ -3,7 +3,7 @@
 //! set", "control frame not final" and "control frame too long" as one `ProtocolError`.
 
 const std = @import("std");
-const zslay = @import("zslay");
+const zslay = @import("tachyon").zslay;
 const events = @import("events.zig");
 
 const Kind = events.Kind;

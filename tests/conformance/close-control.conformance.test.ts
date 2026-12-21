@@ -3,12 +3,11 @@
 
 import { WebSocket as WsClient, WebSocketServer as WsServer } from "ws";
 import { expect, test } from "vitest";
-import { CLOSING, OPEN } from "../../src/compat/ready-state";
 import { WebSocketServer, type WebSocket } from "../../src/index";
 import { TEST_TIMEOUT_MS } from "../binding/support";
 import { terminateClient } from "../compat/socket/socket-support";
 import { boundPort } from "./bound-port";
-import { compare, parity } from "./parity-support";
+import { parity } from "./parity-support";
 import type { CloseReason } from "./parity-support";
 
 const REASONS: ReadonlyArray<readonly [string, CloseReason]> = [
@@ -35,30 +34,7 @@ test.each(REASONS)(
   "close reason parity for %s",
   { timeout: TEST_TIMEOUT_MS },
   async (_name, reason) => {
-    const { expected, actual } = await compare(
-      (socket) => socket.close(1000, reason),
-      (socket) => socket.close(1000, reason),
-    );
-
-    if (!expected.threw) {
-      // A valid reason reaches the engine, which cannot frame an app-initiated close
-      // yet: ventiws reports the gap and stays OPEN where `ws` latches CLOSING.
-      expect(expected.readyState).toBe(CLOSING);
-      expect(actual.threw).toBe(true);
-      expect(actual.message).toMatch(/app-initiated close is not implemented/);
-      expect(actual.readyState).toBe(OPEN);
-
-      return;
-    }
-
-    expect(actual.threw).toBe(true);
-    expect(actual.name).toBe(expected.name);
-
-    if (expected.name !== "TypeError" || expected.message.startsWith("Second argument")) {
-      expect(actual.message).toBe(expected.message);
-    }
-
-    expect(actual.readyState).toBe(expected.readyState);
+    await parity((socket) => socket.close(1000, reason));
   },
 );
 

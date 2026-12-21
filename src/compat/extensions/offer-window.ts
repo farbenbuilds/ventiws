@@ -1,31 +1,25 @@
-/// Whether a client offer allows the 15-bit window this compressor emits, and whether the
-/// server's own configured window is one it can produce. The offer comparison is `ws`'s at
-/// `permessage-deflate.js:166`; a below-15 option is declined because one-shot libdeflate
-/// emits only 15, so answering it would name a window the stream never uses.
+/// Whether an offer can be answered with this server's configured window. The
+/// rule mirrors `ws` at `permessage-deflate.js`: an offered
+/// `server_max_window_bits` below the configured value, or any offer when the
+/// option is `false`, is declined. Tachyon supports every legal 8..15 window.
 
 import type { NormalizedPerMessageDeflate } from "../../types/options";
-import { WINDOW_BITS, type Normalized } from "./params";
+import { isNumberValue } from "../scalars";
+import type { Normalized } from "./params";
 
 export function serverWindowUsable(
   options: NormalizedPerMessageDeflate,
   offer: Normalized,
 ): boolean {
-  const wanted = options.serverMaxWindowBits;
-
-  // A window below 15 is one no offer can grant: declining every offer beats answering with
-  // a parameter this compressor cannot honour.
-  if (wanted !== false && wanted !== undefined && wanted < WINDOW_BITS) return false;
   const asked = offer.server_max_window_bits;
 
   if (asked === undefined) return true;
 
+  const wanted = options.serverMaxWindowBits;
+
   if (wanted === false) return false;
 
-  if (wanted !== undefined) {
-    if (wanted > asked) return false;
+  if (isNumberValue(wanted) && wanted > asked) return false;
 
-    return wanted >= WINDOW_BITS;
-  }
-
-  return asked >= WINDOW_BITS;
+  return true;
 }

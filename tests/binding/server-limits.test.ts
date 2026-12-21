@@ -1,4 +1,5 @@
 import { createServer as createNetServer, type AddressInfo } from "node:net";
+import { WebSocket as WsClient } from "ws";
 import { expect, test } from "vitest";
 import { listenServer } from "../../src/binding/server";
 import { fixture, start, startAndWait, TEST_TIMEOUT_MS } from "./support";
@@ -74,6 +75,63 @@ test(
       await replacement.waitFor("listening");
     } finally {
       await replacement.dispose();
+    }
+  },
+);
+
+test(
+  "the wire frame cap and the decompressed message cap are enforced separately",
+  { timeout: TEST_TIMEOUT_MS },
+  async () => {
+    const { server, port } = await startAndWait({
+      host: "127.0.0.1",
+      port: 0,
+      maxMessageBytes: 4_096,
+      maxFrameBytes: 1_024,
+      permessageDeflate: true,
+    });
+
+    const client = new WsClient(`ws://127.0.0.1:${port}/`, { perMessageDeflate: true });
+
+    try {
+      const message = server.waitFor("connectionMessage");
+      await new Promise<void>((resolve, reject) => {
+        client.once("open", resolve);
+        client.once("error", reject);
+      });
+      client.send("x".repeat(2_000));
+      expect((await message).code).toBe(2_000);
+    } finally {
+      client.terminate();
+      await server.dispose();
+    }
+  },
+);
+
+test(
+  "a wire frame above the frame cap closes with 1009 even below the message cap",
+  { timeout: TEST_TIMEOUT_MS },
+  async () => {
+    const { server, port } = await startAndWait({
+      host: "127.0.0.1",
+      port: 0,
+      maxMessageBytes: 4_096,
+      maxFrameBytes: 1_024,
+    });
+
+    const client = new WsClient(`ws://127.0.0.1:${port}/`);
+
+    try {
+      const closed = new Promise<number>((resolve) => client.once("close", resolve));
+      await new Promise<void>((resolve, reject) => {
+        client.once("open", resolve);
+        client.once("error", reject);
+      });
+      client.send("x".repeat(1_025));
+      expect(await closed).toBe(1009);
+    } finally {
+      client.terminate();
+      await server.dispose();
     }
   },
 );

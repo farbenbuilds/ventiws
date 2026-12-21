@@ -27,7 +27,7 @@ const Slot = struct {
     word: std.atomic.Value(u64) = .init(0),
 
     fn pack(state: State, generation: u32) u64 {
-        return (@as(u64, generation) << 8) | @intFromEnum(state);
+        return (@as(u64, generation) << 8) | @backingInt(state);
     }
 
     /// Reconstructs the state from the low byte rather than `@enumFromInt`, with
@@ -56,7 +56,7 @@ pub fn connection_slab(comptime capacity: u32) type {
     return struct {
         const Self = @This();
 
-        slots: [capacity]Slot = [_]Slot{.{}} ** capacity,
+        slots: [capacity]Slot = @splat(.{}),
         /// Live connections. Atomic because it is the `max_connections` admission gate,
         /// where a torn or reordered count is an admission bug that stays invisible
         /// until a server is under load.
@@ -78,6 +78,19 @@ pub fn connection_slab(comptime capacity: u32) type {
                     return .{ .index = index, .generation = generation };
                 }
             }
+        }
+
+        /// Acquires the lowest free slot, used by the accept loop when the engine
+        /// assigns connection indexes itself.
+        pub fn acquire_free(slab: *Self) !Handle {
+            var index: u32 = 0;
+            while (index < capacity) : (index += 1) {
+                if (slab.acquire(index)) |handle| return handle else |err| switch (err) {
+                    error.SlotBusy => continue,
+                    else => return err,
+                }
+            }
+            return error.CapacityExhausted;
         }
 
         /// Frees a pool slot and returns the handle that was live for it.

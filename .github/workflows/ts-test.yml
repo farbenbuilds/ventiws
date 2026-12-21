@@ -69,15 +69,14 @@ jobs:
       # `maxFragments` touches no native code, but the suite still has to prove the
       # refusal, and it cannot without a binary.
       #
-      # The cold path is minutes, because it compiles BoringSSL, lsquic, libdeflate,
-      # and zlib from source. The cache key is the one zig-test.yml uses, for this
+      # The cold path builds the Tachyon engine and libdeflate from source. The cache key is the one zig-test.yml uses, for this
       # commit's build inputs, so whichever of the two jobs gets there first pays it
       # and the other restores it. Dropping these two suites back out of the addon
       # would put that cost back on the TS-only pull request, which is what this job
       # exists to avoid.
       - uses: mlugg/setup-zig@v2
         with:
-          version: 0.16.0
+          version: 0.17.1
           use-cache: false
 
       - name: Restore Zig caches
@@ -86,9 +85,9 @@ jobs:
           path: |
             .zig-cache
             zig-pkg
-          key: zig-0.16.0-${{ runner.os }}-${{ github.repository }}-${{ hashFiles('build.zig', 'build.zig.zon', 'src/builds/**') }}
+          key: zig-0.17.1-${{ runner.os }}-${{ github.repository }}-${{ hashFiles('build.zig', 'build.zig.zon', 'src/builds/**') }}
           restore-keys: |
-            zig-0.16.0-${{ runner.os }}-${{ github.repository }}-
+            zig-0.17.1-${{ runner.os }}-${{ github.repository }}-
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile

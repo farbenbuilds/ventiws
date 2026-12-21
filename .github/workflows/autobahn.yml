@@ -117,8 +117,8 @@ jobs:
     # The critical path is the suite plus roughly 160s of setup. The budget is
     # set by the cold-build path rather than the warm one: the Zig cache key
     # hashes `build.zig`, `build.zig.zon`, and `src/builds/**`, and a change to
-    # any of them with no prefix fallback available compiles BoringSSL, lsquic,
-    # libdeflate, and zlib from source, which is minutes on its own. Unchanged
+    # any of them with no prefix fallback available compiles the Tachyon engine and
+    # libdeflate from source, which is minutes on its own. Unchanged
     # from `main` on purpose: sharding cut the suite, but nothing on this side cut
     # the build.
     timeout-minutes: 60

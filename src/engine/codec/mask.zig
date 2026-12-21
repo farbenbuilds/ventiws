@@ -1,10 +1,9 @@
-//! RFC 6455 masking with the widest compiled vector the target supports. The public
-//! codec and the engine route used to share this through uWebZockets; the codec owns it
-//! now so the published addon does not link the engine for a mask.
+//! RFC 6455 masking with the widest compiled vector the target supports. The codec
+//! owns masking so the published addon does not link the engine for a mask.
 
 const builtin = @import("builtin");
 const std = @import("std");
-const zslay = @import("zslay");
+const zslay = @import("tachyon").zslay;
 
 /// A full 256-bit XOR on AVX2, otherwise the baseline 128-bit SSE2/NEON lane. The tail
 /// is always scalar, so a payload does not have to be vector-sized.
