@@ -119,11 +119,9 @@ test "a multi-byte payload split inside any read yields the same event" {
     var whole: [64]u8 = undefined;
     const frame = (Frame{ .opcode = .text, .payload = text, .mask = mask }).bytes(&whole);
     for (1..frame.len) |split| {
-        var buffer: [64]u8 = undefined;
-        const encoded = (Frame{ .opcode = .text, .payload = text, .mask = mask }).bytes(&buffer);
         var peer = support.server();
-        try testing.expectEqual(codec.Outcome.ok, peer.feed(encoded[0..split]).outcome);
-        try testing.expectEqual(codec.Outcome.ok, peer.feed(encoded[split..]).outcome);
+        try testing.expectEqual(codec.Outcome.ok, peer.feed(frame[0..split]).outcome);
+        try testing.expectEqual(codec.Outcome.ok, peer.feed(frame[split..]).outcome);
         try testing.expectEqualStrings(text, (try support.take_only(&peer)).payload);
     }
 }
