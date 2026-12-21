@@ -58,7 +58,10 @@ a `darwin` target built anywhere else fails at link. The release path builds onl
 the codec addon (`-Dengine-addon=false`): it links Tachyon and its transitive
 `zslay`, not the development engine route, and carries no C TLS, QUIC, or
 compression library. `-Dnpm-platform` narrows the graph to the one target the
-runner owns.
+runner owns. The `win32-x64` artifact is built on `windows-2025`, smoke-tested
+by its shard, and bundled into the main `ventiws` package's `dist/` rather than
+published as a separate package, so the release needs no extra trusted
+publisher for it.
 
 `ubuntu-24.04-arm` is free on a public repository and hard-fails the workflow on
 a private one, so going private silently loses a published platform.
@@ -84,10 +87,10 @@ including `windows-2025` for `win32-x64`.
 
 `publish.yml` holds no npm secret. `id-token: write` is the whole credential:
 npm exchanges the run's OIDC token for a short-lived publish token, and the same
-token signs the provenance attestation. Each of the seven packages has a trusted
+token signs the provenance attestation. Each of the six packages has a trusted
 publisher on npm naming `publish.yml` and the `npm` environment, so a different
-workflow cannot publish even with a valid OIDC token. All seven need the record,
-the six binding packages included; a missing one fails the publish at that
+workflow cannot publish even with a valid OIDC token. All six need the record,
+the five binding packages included; a missing one fails the publish at that
 package with `ENEEDAUTH`. Each package's trusted publisher must also allow
 dist-tag management over OIDC. Configuring these is a maintainer step with an
 interactive 2FA challenge; [CONTRIBUTE.md](CONTRIBUTE.md#releasing) holds the
@@ -102,13 +105,13 @@ publish: `bump.yml` pushes it with the release app's installation token
 with `GITHUB_TOKEN` starts no run. The manual dispatch's `promote` job repairs
 dist-tags with the same `npm` environment and npm 12.2.0 client, without
 rebuilding or republishing; it runs `scripts/promote-latest.mjs`, which checks
-that all seven versions are visible before changing any tag and moves `ventiws`
+that all six versions are visible before changing any tag and moves `ventiws`
 last.
 
 The publish is not transactional: a failure part way leaves the earlier packages
 on the registry. `napi-zig publish` treats an already-published version as a
 skip rather than an error, so a re-run of the same tag is safe. The manual
-dispatch is only for versions already present on all seven packages.
+dispatch is only for versions already present on all six packages.
 
 The `release` job runs only for a tag whose publish succeeded and writes the
 GitHub Release from the changelog sections, marked a prerelease while the
@@ -281,13 +284,15 @@ and `pnpm typecheck` and `pnpm test` for staged TypeScript files. The
   `publish.yml` builds and smoke-tests every published platform, but only on
   tag pushes: a pull request is gated on Linux alone.
 - The full suite and socket-opening tests on Windows. `publish.yml` builds
-  `win32-x64` on `windows-2025` and loads and round-trips frames through the
-  addon, but no pull-request gate runs the suite there, and Tachyon's engine
-  route is only runtime-tested on Linux.
+  `win32-x64` on `windows-2025`, loads and round-trips frames through the addon,
+  and bundles it into the main package, but no pull-request gate runs the suite
+  there, and Tachyon's engine route is only runtime-tested on Linux.
 - `linux-arm64-musl`, `linux-arm-gnu`, `linux-arm-musl`, `freebsd-x64`,
-  `android-arm64`, and every other Windows triple. A published ventiws ships six
-  platform packages and the loader names those six, so a host outside them
-  installs cleanly and is told what exists rather than reaching a missing file.
+  `android-arm64`, and every other Windows triple. A published ventiws ships
+  addons for six targets (five optional binding packages plus the bundled
+  Windows x64 addon in `ventiws`), and the loader names those six, so a host
+  outside them installs cleanly and is told what exists rather than reaching a
+  missing file.
 - Any `ws` conformance scenario that the vendored `ws` 8.22.0 devDependency
   cannot itself satisfy; the two implementations are compared, so a `ws` defect
   is a shared blind spot.

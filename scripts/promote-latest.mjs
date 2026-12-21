@@ -2,11 +2,12 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const { platforms } = JSON.parse(
+const { platforms, bundled = [] } = JSON.parse(
   readFileSync(new URL("../src/builds/platforms.json", import.meta.url), "utf8"),
 );
 
-const packages = [...platforms.map((platform) => `@ventiws/binding-${platform}`), "ventiws"];
+const packaged = platforms.filter((platform) => !bundled.includes(platform));
+const packages = [...packaged.map((platform) => `@ventiws/binding-${platform}`), "ventiws"];
 
 const versionPattern =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;

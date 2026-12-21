@@ -8,6 +8,8 @@ import { runtimeName } from "../../src/binding/runtime";
 import {
   addonTarget,
   bindingPackageName,
+  BUNDLED_TARGETS,
+  isBundledTarget,
   PUBLISHED_TARGETS,
   type AddonTarget,
 } from "../../src/binding/target";
@@ -34,7 +36,7 @@ test.each(TARGET_CASES)("%s-%s-%s resolves to %s", (platform, arch, libc, expect
   expect(addonTarget(platform, arch, libc)).toBe(expected);
 });
 
-test("the published target list names one scoped package each", () => {
+test("the published target list names one suffix each and marks Windows as bundled", () => {
   expect(PUBLISHED_TARGETS).toEqual([
     "linux-x64-gnu",
     "linux-arm64-gnu",
@@ -43,6 +45,8 @@ test("the published target list names one scoped package each", () => {
     "darwin-arm64",
     "win32-x64",
   ]);
+  expect(BUNDLED_TARGETS).toEqual(["win32-x64"]);
+  expect(PUBLISHED_TARGETS.filter((target) => isBundledTarget(target))).toEqual(BUNDLED_TARGETS);
 
   for (const target of PUBLISHED_TARGETS) {
     expect(bindingPackageName(target)).toBe(`@ventiws/binding-${target}`);

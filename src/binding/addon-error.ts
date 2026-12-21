@@ -2,6 +2,7 @@
 /// error a caller sees for an *install* problem, so they have to be actionable by
 /// whoever hits it, which is usually neither the application's author nor the publisher.
 import type { RuntimeName } from "./runtime";
+import { isBundledTarget } from "./target";
 import type { AddonTarget } from "./target";
 
 /// Bun goes through `bun install`, so a Node-only sentence sends those readers to a fix
@@ -60,6 +61,17 @@ export function missingAddonMessage(
       `A published ventiws ships a binary for ${published.join(", ")}. In a checkout, ` +
       'the fix is "pnpm build:binding", which builds the addon for this machine.' +
       runtimeHint(runtime)
+    );
+  }
+
+  if (isBundledTarget(target)) {
+    const hint = runtime === "bun" ? " Use bun install to restore it." : "";
+
+    return (
+      `ventiws: the native addon for ${target} is not installed under ${root}. It is ` +
+      "bundled in the ventiws package, so an install missing it is incomplete and needs a " +
+      'reinstall, and a checkout needs "pnpm build:binding".' +
+      hint
     );
   }
 

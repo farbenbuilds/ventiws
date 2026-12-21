@@ -10,7 +10,6 @@ const bindings = [
   "@ventiws/binding-linux-x64-musl",
   "@ventiws/binding-darwin-x64",
   "@ventiws/binding-darwin-arm64",
-  "@ventiws/binding-win32-x64",
 ];
 
 const names = [...bindings, "ventiws"];
@@ -37,7 +36,7 @@ function registry(missing, read = JSON.stringify) {
   return { calls, run, tags };
 }
 
-test("promotes all six bindings before ventiws after preflighting all seven versions", async () => {
+test("promotes all five bindings before ventiws after preflighting all six versions", async () => {
   const { calls, run, tags } = registry();
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
 
@@ -63,6 +62,7 @@ test("promotes all six bindings before ventiws after preflighting all seven vers
     names.map((name) => ["view", name, "dist-tags.latest", "--json", "--prefer-online"]),
   );
   expect([...tags.keys()]).toEqual(names);
+  expect(calls.some((args) => args.join(" ").includes("binding-win32-x64"))).toBe(false);
 });
 
 test("accepts npm 12 singleton array readbacks for versions and latest tags", async () => {

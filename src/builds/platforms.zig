@@ -7,11 +7,14 @@ pub const scope = "@ventiws";
 
 /// The published platforms live in `platforms.json` beside this file and nowhere else.
 /// The build graph reads it here and `scripts/stage-publish.mjs` reads it for the
-/// release gate, because the two have to agree and a list in only one of them lets the
-/// other drift. The build narrows `.npm.platforms` per shard so a runner compiles only
-/// what it can, and `napi_zig` generates the scaffolded manifest from that narrowed
-/// list, so one shard's manifest declares one platform where the release needs six.
-const Manifest = struct { platforms: []const []const u8 };
+/// release gate, so the two cannot drift. `bundled` names targets shipped inside the
+/// main package rather than optional bindings. The build narrows `.npm.platforms` per
+/// shard so a runner compiles only what it can, so one shard's manifest declares one
+/// platform where the release needs six.
+const Manifest = struct {
+    platforms: []const []const u8,
+    bundled: []const []const u8 = &.{},
+};
 
 const manifest_path = "src/builds/platforms.json";
 

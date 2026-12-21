@@ -5,10 +5,11 @@
 // `@ventiws/binding-*` packages in `optionalDependencies`, and points `main` at a
 // generated loader for a surface this project does not ship -- TypeScript owns the
 // public API, and the Zig root module's exports are the addon internals behind it.
-// So the manifest is written from the repository's own, with the scaffold's
-// `optionalDependencies` lifted onto it: that list comes from `.npm.platforms` in the
-// build graph, and a hand-maintained copy in `package.json` would drift from what the
-// build actually produces.
+// So the manifest is written from the repository's own, listing the non-bundled platform
+// packages in `optionalDependencies`: that list comes from `src/builds/platforms.json`
+// with `bundled` removed, and a hand-maintained copy in `package.json` would drift from
+// what the build actually produces. Bundled targets are copied into `dist` and their
+// scaffolded binding directories are removed.
 //
 // The version is the repository's, applied to every manifest under `npm/`. The
 // scaffold writes `0.0.0` as a placeholder for `napi-zig bump` to fill, and this project
@@ -27,18 +28,22 @@ import {
   writeManifests,
 } from "./stage-manifest.mjs";
 
-/// The platforms a release must contain, from the same file the build graph reads.
+/// The platforms a release must contain and the subset bundled into the main package,
+/// from the same file the build graph reads.
 ///
 /// Deliberately not the scaffolded manifest. `napi_zig` generates that manifest from
 /// `.npm.platforms`, which a shard narrows to the one target its runner owns, so each
 /// shard's manifest declares exactly one platform and the merged tree declares one in
 /// total. A gate that trusted it rejected a release that had built all of them.
-function declaredTargets() {
+function declaredManifest() {
   const manifest = JSON.parse(
     readFileSync(new URL("../src/builds/platforms.json", import.meta.url), "utf8"),
   );
 
-  return [...manifest.platforms].sort();
+  return {
+    targets: [...manifest.platforms].sort(),
+    bundled: [...(manifest.bundled ?? [])].sort(),
+  };
 }
 
 /// Both sides of the comparison are targets, not directory names. The toolchain lays a
@@ -102,18 +107,22 @@ function main() {
     );
   }
 
-  const declared = declaredTargets();
+  const { targets: declared, bundled } = declaredManifest();
   const built = builtTargets();
   verifyCompleteness(declared, built);
   verifyAddons(declared);
 
-  stageFiles(declared);
-  writeManifests(repo, declared);
+  stageFiles(declared, bundled);
+  writeManifests(repo, declared, bundled);
 
-  console.log(`stage-publish: ventiws@${repo.version} with ${declared.length} platform packages`);
+  console.log(
+    `stage-publish: ventiws@${repo.version} with ${declared.length - bundled.length} platform packages and ${bundled.length} bundled addon`,
+  );
 
   for (const target of declared)
-    console.log(`stage-publish:   ${SCOPE_DIR}/${BINDING_PREFIX}${target}`);
+    console.log(
+      `stage-publish:   ${SCOPE_DIR}/${BINDING_PREFIX}${target}${bundled.includes(target) ? " (bundled)" : ""}`,
+    );
 }
 
 main();

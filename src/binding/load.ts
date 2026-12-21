@@ -3,7 +3,13 @@ import { createRequire } from "node:module";
 import { artifactPath, packageRoot } from "./addon-path";
 import { missingAddonMessage, unloadableAddonMessage } from "./addon-error";
 import { openAddon } from "./open";
-import { bindingPackageName, hostAddonTarget, PUBLISHED_TARGETS } from "./target";
+import {
+  bindingPackageName,
+  bundledAddonName,
+  hostAddonTarget,
+  isBundledTarget,
+  PUBLISHED_TARGETS,
+} from "./target";
 import { runtimeName } from "./runtime";
 import type { AddonTarget } from "./target";
 import type { CodecAddon } from "./native";
@@ -16,7 +22,8 @@ const require = createRequire(import.meta.url);
 
 /// A checkout has the build output first, because a developer working in the tree wants
 /// the freshly built artifact rather than a published one that happens to be installed
-/// beside it. A packaged install has only `dist` and its `@ventiws/binding-*` package.
+/// beside it. A packaged install has only `dist` (bundled targets live there) and its
+/// optional `@ventiws/binding-*` package.
 const checkoutSegments = ["zig-out", "lib", "ventiws.node"] as const;
 const legacySegments = ["dist", "ventiws.node"] as const;
 
@@ -30,6 +37,17 @@ function installedBinding(target: AddonTarget): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/// Installed location for a target: bundled targets come from the main package's `dist`,
+/// while the rest resolve through their optional binding package.
+export function installedAddonPath(
+  root: string | undefined,
+  target: AddonTarget,
+): string | undefined {
+  if (isBundledTarget(target)) return artifactPath(root, "dist", bundledAddonName(target));
+
+  return installedBinding(target);
 }
 
 let addon: CodecAddon | undefined;
@@ -54,7 +72,7 @@ function resolveAddon(): CodecAddon {
   if (checkout !== undefined) return loadArtifact(checkout);
 
   if (target !== undefined) {
-    const installed = installedBinding(target);
+    const installed = installedAddonPath(root, target);
 
     if (installed !== undefined) return loadArtifact(installed);
   }

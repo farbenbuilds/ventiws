@@ -4,7 +4,7 @@
 
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { PUBLISHED_TARGETS } from "../../src/binding/target";
+import { BUNDLED_TARGETS, PUBLISHED_TARGETS } from "../../src/binding/target";
 
 const ROOT = new URL("../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, ROOT), "utf8");
@@ -14,12 +14,18 @@ const PUBLISH_YML = read(".github/workflows/publish.yml");
 const BINDINGS_SCRIPT = read("scripts/build-bindings.mjs");
 const STAGE_SCRIPT = read("scripts/stage-publish.mjs");
 
-type PlatformsManifest = { readonly platforms: string[] };
+type PlatformsManifest = { readonly platforms: string[]; readonly bundled: string[] };
 
 function declaredPlatforms(): string[] {
   const manifest: PlatformsManifest = JSON.parse(PLATFORM_MANIFEST);
 
   return manifest.platforms.sort();
+}
+
+function declaredBundled(): string[] {
+  const manifest: PlatformsManifest = JSON.parse(PLATFORM_MANIFEST);
+
+  return [...manifest.bundled].sort();
 }
 
 type Shard = { readonly os: string; readonly platform: string };
@@ -44,7 +50,10 @@ function scheduledTargets(): string[] {
 
 test("the manifest, the build graph, and the loader declare the same platforms", () => {
   expect(declaredPlatforms()).toEqual([...PUBLISHED_TARGETS].sort());
+  expect(declaredBundled()).toEqual([...BUNDLED_TARGETS].sort());
+  expect(BUNDLED_TARGETS.every((target) => PUBLISHED_TARGETS.includes(target))).toBe(true);
   expect(PLATFORMS_ZIG).toContain("platforms.json");
+  expect(PLATFORMS_ZIG).toContain("bundled");
   expect(PLATFORMS_ZIG).not.toMatch(/pub const published/);
 });
 
@@ -52,6 +61,7 @@ test("the release gate reads the manifest, not a shard's scaffold", () => {
   // Reading `optionalDependencies` out of the merged scaffold rejected a complete
   // release: the merged manifest names one platform, the release built all of them.
   expect(STAGE_SCRIPT).toContain("src/builds/platforms.json");
+  expect(STAGE_SCRIPT).toContain("bundled");
   expect(STAGE_SCRIPT).not.toContain("optionalDependencies ?? {}");
 });
 

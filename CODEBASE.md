@@ -110,7 +110,10 @@ transitive `zslay` codec and no engine listener. The development-only
 `ventiws-engine.node` carries the codec plus the engine route and is built by
 `pnpm build:binding`; release builds pass `-Dengine-addon=false` and publish
 only the codec artifact. `loadAddon()` never sees the engine addon, and
-`loadEngineAddon()` never falls back to the public one.
+`loadEngineAddon()` never falls back to the public one. Windows x64 is the
+packaging exception: its codec addon is built on `windows-2025`, smoke-tested
+there, and bundled into the main package as `dist/ventiws-win32-x64.node`
+rather than published as a separate binding package.
 
 [docs/adr/0001-transport-and-framing-ownership.md](docs/adr/0001-transport-and-framing-ownership.md)
 records why the routes fall where they do,

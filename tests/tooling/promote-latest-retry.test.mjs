@@ -10,7 +10,6 @@ const names = [
   "@ventiws/binding-linux-x64-musl",
   "@ventiws/binding-darwin-x64",
   "@ventiws/binding-darwin-arm64",
-  "@ventiws/binding-win32-x64",
   "ventiws",
 ];
 

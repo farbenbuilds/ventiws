@@ -26,6 +26,20 @@ export const PUBLISHED_TARGETS: readonly AddonTarget[] = [
   "win32-x64",
 ];
 
+/// Targets whose addon ships inside the main `ventiws` package under `dist` instead of
+/// as a separately published optional binding package.
+export const BUNDLED_TARGETS: readonly AddonTarget[] = ["win32-x64"];
+
+/// Whether `target` resolves from the main package's `dist` rather than a binding package.
+export function isBundledTarget(target: AddonTarget): boolean {
+  return BUNDLED_TARGETS.includes(target);
+}
+
+/// The bundled addon's file name under the main package's `dist` directory.
+export function bundledAddonName(target: AddonTarget): string {
+  return `ventiws-${target}.node`;
+}
+
 /// The package carrying the addon for `target`, e.g. `@ventiws/binding-darwin-arm64`.
 export function bindingPackageName(target: AddonTarget): string {
   return `${ADDON_SCOPE}/binding-${target}`;

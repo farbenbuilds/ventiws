@@ -2,7 +2,7 @@ name: Publish
 
 # A tag starts a publish. `bump.yml` pushes it with the release app's token because a
 # `GITHUB_TOKEN` tag push starts no run; `pnpm release` remains the hand-pushed path.
-# Manual dispatch repairs dist-tags for a version already published on all seven packages.
+# Manual dispatch repairs dist-tags for a version already published on all six packages.
 on:
   push:
     tags:
@@ -196,9 +196,9 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           pattern: bindings-*
-          # Each shard contributes its own `@ventiws/binding-*` directory and an identical
-          # scaffolded `package.json`, so merging on top of each other assembles the one
-          # package the loader resolves against.
+          # Each shard contributes its own `@ventiws/binding-*` directory and a scaffolded
+          # `package.json`; merging them assembles every platform addon for
+          # `stage-publish.mjs` to audit and bundle Windows x64 into the main package.
           merge-multiple: true
           path: npm/ventiws
 
@@ -211,8 +211,9 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build the bundle
-        # No host addon on this runner, and none is needed: the release ships the platform
-        # packages, and tsdown copies an artifact only when a build produced one.
+        # No host addon on this runner, and none is needed: the release ships the five
+        # optional binding packages and bundles Windows x64 into the main package, and
+        # tsdown copies a host artifact only when a build produced one.
         run: pnpm exec tsdown
 
       - name: Check the built declarations
@@ -224,7 +225,8 @@ jobs:
       - name: Pack the tarballs
         # `napi-zig publish` packs its own tarballs and deletes each one, so a real run
         # leaves nothing to inspect. Packing here also makes these archives what a failed
-        # publish is reviewed with.
+        # publish is reviewed with; the six are the main package and the five staged
+        # bindings, with the bundled Windows addon inside `npm/ventiws/dist`.
         run: |
           mkdir -p pnpm-pack
           for dir in npm/ventiws npm/ventiws/@ventiws/*; do
@@ -238,7 +240,7 @@ jobs:
         run: pnpm exec napi-zig publish
 
       - name: Point latest at this release
-        # Bindings move first and ventiws last, after all seven versions are visible.
+        # Bindings move first and ventiws last, after all six versions are visible.
         env:
           TAG: ${{ github.ref_name }}
         run: node scripts/promote-latest.mjs "${TAG#v}"
