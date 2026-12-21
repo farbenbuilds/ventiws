@@ -32,6 +32,10 @@ pub const Connection = struct {
     stream: ?std.Io.net.Stream = null,
     generation: u32 = 0,
     active: bool = false,
+    serving: std.atomic.Value(bool) = .init(false),
+    write_closed: std.atomic.Value(bool) = .init(false),
+    write_failed: std.atomic.Value(bool) = .init(false),
+    undelivered: ?*std.atomic.Value(u64) = null,
     max_frame_bytes: u32 = capacities.frame_capacity,
     write_mutex: std.Io.Mutex = std.Io.Mutex.init,
     stream_lock: std.Io.Mutex = std.Io.Mutex.init,
@@ -46,21 +50,20 @@ pub const Connection = struct {
             sink.target.write_mutex.lockUncancelable(sink.io);
             defer sink.target.write_mutex.unlock(sink.io);
             const writer = if (sink.target.writer) |*w| w else return error.ConnectionClosed;
-            return writer.send_obligation(frame);
+            writer.send_obligation(frame) catch |err| {
+                sink.target.write_failed.store(true, .release);
+                return err;
+            };
+            if (frame.opcode == .close) sink.target.write_closed.store(true, .release);
         }
 
         pub fn is_closed(sink: Sink) bool {
-            sink.target.write_mutex.lockUncancelable(sink.io);
-            defer sink.target.write_mutex.unlock(sink.io);
-            const writer = if (sink.target.writer) |*w| w else return true;
-            return writer.is_closed() or !sink.target.active;
+            return sink.target.write_closed.load(.acquire) or !sink.target.serving.load(.acquire);
         }
 
         pub fn failure(sink: Sink) ?tachyon.WebSocketError {
-            sink.target.write_mutex.lockUncancelable(sink.io);
-            defer sink.target.write_mutex.unlock(sink.io);
-            const writer = if (sink.target.writer) |*w| w else return error.ConnectionClosed;
-            return writer.failure();
+            if (!sink.target.write_failed.load(.acquire)) return null;
+            return error.SendError;
         }
     };
 
@@ -98,6 +101,10 @@ pub const Connection = struct {
         defer self.write_mutex.unlock(io);
         self.active = false;
         self.generation = 0;
+        self.serving.store(false, .release);
+        self.write_closed.store(false, .release);
+        self.write_failed.store(false, .release);
+        self.undelivered = null;
         self.writer = null;
         self.collector = null;
         self.transport = null;

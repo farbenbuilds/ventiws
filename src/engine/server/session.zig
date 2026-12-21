@@ -27,7 +27,7 @@ pub fn serve(target: *instance.Instance, index: u32, generation: u32, stream: st
     conn.generation = generation;
     conn.active = true;
     conn.write_mutex.unlock(io);
-    connection_write.start(conn, io, generation) catch {
+    connection_write.start(conn, io, generation, &target.undelivered) catch {
         finish(target, index, generation, conn, io, stream, false);
         return;
     };
@@ -137,7 +137,7 @@ fn fail_close(io: std.Io, conn: *connection.Connection, generation: u32, code: u
     connection_write.send_close_now(conn, io, generation, code, "");
 }
 fn read_close_code(err: tachyon.WebSocketError) ?u16 {
-    if (err == error.BufferTooShort) return 1009;
+    if (err == error.BufferTooShort or err == error.InvalidLength) return 1009;
     const status = tachyon.to_close_code(err) orelse return null;
     return @backingInt(status);
 }

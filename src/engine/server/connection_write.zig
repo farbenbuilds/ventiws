@@ -6,7 +6,9 @@ const std = @import("std");
 const tachyon = @import("tachyon");
 const compression = @import("compression.zig");
 const connection = @import("connection.zig");
+const connection_close = @import("connection_close.zig");
 const write_queue = @import("write_queue.zig");
+const queue_ops = @import("write_queue_ops.zig");
 const payload = @import("../socket/payload.zig");
 
 pub fn enqueue(
@@ -25,44 +27,40 @@ pub fn request_close(
     generation: u32,
     code: u16,
     reason: []const u8,
-) void {
-    conn.outbox.request_close(io, generation, code, reason);
+) bool {
+    return conn.outbox.request_close(io, generation, code, reason);
 }
 
-pub fn start(conn: *connection.Connection, io: std.Io, generation: u32) !void {
+pub fn pending_bytes(conn: *connection.Connection, io: std.Io) usize {
+    return queue_ops.pending_bytes(&conn.outbox, io);
+}
+
+pub const send_close_now = connection_close.send_now;
+
+pub fn start(
+    conn: *connection.Connection,
+    io: std.Io,
+    generation: u32,
+    undelivered: *std.atomic.Value(u64),
+) !void {
+    conn.undelivered = undelivered;
     conn.outbox.start(io, generation);
     conn.writer_thread = std.Thread.spawn(.{}, loop, .{ conn, io }) catch |err| {
-        conn.outbox.reset(io);
+        conn.undelivered = null;
+        queue_ops.reset(&conn.outbox, io);
         return err;
     };
+    conn.serving.store(true, .release);
 }
 
 pub fn stop(conn: *connection.Connection, io: std.Io) void {
     if (conn.writer_thread) |thread| {
-        conn.outbox.stop(io);
+        queue_ops.stop(&conn.outbox, io);
         thread.join();
         conn.writer_thread = null;
     }
-    conn.outbox.reset(io);
-}
-
-/// Sends a close from the reader thread before the session tears the stream down.
-pub fn send_close_now(
-    conn: *connection.Connection,
-    io: std.Io,
-    generation: u32,
-    code: u16,
-    reason: []const u8,
-) void {
-    conn.write_mutex.lockUncancelable(io);
-    defer conn.write_mutex.unlock(io);
-    if (!conn.active or conn.generation != generation) return;
-    const writer = if (conn.writer) |*value| value else return;
-    // A read-time protocol error already sent its 1002 reply through the sink.
-    if (writer.is_closed()) return;
-    const frame = tachyon.Frame.close(code, reason, conn.app_close[0..]) catch return;
-    writer.write_frame(frame) catch return;
-    writer.flush() catch {};
+    const dropped = queue_ops.discard(&conn.outbox, io);
+    if (conn.undelivered) |counter| _ = counter.fetchAdd(dropped, .monotonic);
 }
 
 fn loop(conn: *connection.Connection, io: std.Io) void {
@@ -70,15 +68,28 @@ fn loop(conn: *connection.Connection, io: std.Io) void {
         switch (conn.outbox.wait(io)) {
             .stop => return,
             .item => |item| {
-                write_data(conn, io, item.kind, item.generation, item.bytes) catch {};
+                write_data(conn, io, item.kind, item.generation, item.bytes) catch {
+                    fail(conn, io);
+                    return;
+                };
                 conn.outbox.complete_item(io);
             },
             .close => |close| {
-                write_close(conn, io, close.generation, close.code, close.reason) catch {};
+                write_close(conn, io, close.generation, close.code, close.reason) catch {
+                    fail(conn, io);
+                    return;
+                };
                 conn.outbox.complete_close(io);
+                return;
             },
         }
     }
+}
+
+fn fail(conn: *connection.Connection, io: std.Io) void {
+    conn.write_failed.store(true, .release);
+    queue_ops.stop(&conn.outbox, io);
+    conn.shutdown_stream(io);
 }
 
 fn write_data(
@@ -116,8 +127,13 @@ fn write_close(
     defer conn.write_mutex.unlock(io);
     if (!conn.active or conn.generation != generation) return error.ConnectionClosed;
     const writer = if (conn.writer) |*value| value else return error.ConnectionClosed;
+    if (writer.is_closed()) {
+        conn.write_closed.store(true, .release);
+        return;
+    }
     const frame = tachyon.Frame.close(code, reason, conn.app_close[0..]) catch
         return error.InvalidLength;
     try writer.write_frame(frame);
     try writer.flush();
+    conn.write_closed.store(true, .release);
 }

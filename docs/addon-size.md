@@ -18,7 +18,7 @@ Current `ReleaseSafe` build measured in this checkout on x86_64-linux:
 | Artifact              |     Bytes |    Approx |
 | --------------------- | --------: | --------: |
 | `ventiws.node`        |   371,256 | 362.6 KiB |
-| `ventiws-engine.node` | 5,514,480 |  5.26 MiB |
+| `ventiws-engine.node` | 5,515,088 |  5.26 MiB |
 
 Both artifacts are built from Tachyon `0.1.6` and its transitive `zslay` `0.6.1`
 plus upstream `napi-zig`. The published `ventiws.node` carries the codec,

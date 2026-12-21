@@ -27,6 +27,7 @@ pub const Outbox = struct {
     head: usize = 0,
     tail: usize = 0,
     count: usize = 0,
+    buffered_bytes: usize = 0,
     generation: u32 = 0,
     stopping: bool = false,
     close_requested: bool = false,
@@ -39,11 +40,11 @@ pub const Outbox = struct {
 
     pub fn start(queue: *Outbox, io: std.Io, generation: u32) void {
         queue.lock(io);
-        // Reset clears every queue owner and starts a fresh generation.
         defer queue.mutex.unlock(io);
         queue.head = 0;
         queue.tail = 0;
         queue.count = 0;
+        queue.buffered_bytes = 0;
         queue.stopping = false;
         queue.close_requested = false;
         queue.close_reason_len = 0;
@@ -59,7 +60,7 @@ pub const Outbox = struct {
     ) EnqueueError!void {
         queue.lock(io);
         defer queue.mutex.unlock(io);
-        if (queue.stopping or queue.generation != generation) return error.Closed;
+        if (queue.stopping or queue.close_requested or queue.generation != generation) return error.Closed;
         if (queue.count == slot_count) return error.QueueFull;
         const slot_bytes = queue.bytes.len / slot_count;
         if (slot_bytes == 0 or data.len > slot_bytes) return error.QueueFull;
@@ -69,15 +70,16 @@ pub const Outbox = struct {
         queue.kinds[slot] = kind;
         queue.generations[slot] = generation;
         queue.lengths[slot] = @intCast(data.len);
+        queue.buffered_bytes += data.len;
         queue.tail = (slot + 1) % slot_count;
         queue.count += 1;
         queue.condition.signal(io);
     }
 
-    pub fn request_close(queue: *Outbox, io: std.Io, generation: u32, code: u16, reason: []const u8) void {
+    pub fn request_close(queue: *Outbox, io: std.Io, generation: u32, code: u16, reason: []const u8) bool {
         queue.lock(io);
         defer queue.mutex.unlock(io);
-        if (queue.stopping or queue.generation != generation or queue.close_requested) return;
+        if (queue.stopping or queue.generation != generation or queue.close_requested) return false;
         const length = @min(reason.len, close_reason_capacity);
         @memcpy(queue.close_reason[0..length], reason[0..length]);
         queue.close_requested = true;
@@ -85,6 +87,7 @@ pub const Outbox = struct {
         queue.close_code = code;
         queue.close_reason_len = @intCast(length);
         queue.condition.signal(io);
+        return true;
     }
 
     pub fn wait(queue: *Outbox, io: std.Io) Work {
@@ -116,27 +119,24 @@ pub const Outbox = struct {
         queue.mutex.unlock(io);
         return work;
     }
+
     pub fn complete_item(queue: *Outbox, io: std.Io) void {
         queue.lock(io);
         defer queue.mutex.unlock(io);
+        const drained = queue.lengths[queue.head];
+        queue.buffered_bytes -= @min(queue.buffered_bytes, drained);
         queue.head = (queue.head + 1) % slot_count;
         queue.count -= 1;
     }
+
     pub fn complete_close(queue: *Outbox, io: std.Io) void {
         queue.lock(io);
         defer queue.mutex.unlock(io);
         queue.close_requested = false;
         queue.close_reason_len = 0;
-    }
-    pub fn stop(queue: *Outbox, io: std.Io) void {
-        queue.lock(io);
-        defer queue.mutex.unlock(io);
         queue.stopping = true;
-        queue.condition.broadcast(io);
     }
-    pub fn reset(queue: *Outbox, io: std.Io) void {
-        queue.start(io, 0);
-    }
+
     fn lock(queue: *Outbox, io: std.Io) void {
         queue.mutex.lockUncancelable(io);
     }

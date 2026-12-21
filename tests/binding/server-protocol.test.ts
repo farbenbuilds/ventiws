@@ -69,6 +69,17 @@ test(
 );
 
 test(
+  "a declared frame length past 2^53 closes with 1009",
+  { timeout: TEST_TIMEOUT_MS },
+  async () => {
+    const { server, port } = await startAndWait({ host: "127.0.0.1", port: 0 });
+    const frame = Buffer.from([0x82, 0xff, 0x00, 0x20, 0, 0, 0, 0, 0, 1, 0x37, 0xfa, 0x21, 0x3d]);
+
+    expect(await closeCodeFor(server, port, frame)).toBe(1009);
+  },
+);
+
+test(
   "an application close reaches the peer as a close frame",
   { timeout: TEST_TIMEOUT_MS },
   async () => {
