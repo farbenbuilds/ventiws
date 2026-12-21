@@ -1,17 +1,19 @@
 # ventiws examples
 
-Runnable quickstarts that install the published `ventiws`. The two runtime
-examples keep the same server and let each host own the client and the
-configuration; `effect-rpc-ventiws` shows ventiws behind Effect RPC, and
+Runnable quickstarts that install the published `ventiws`. The vanilla and Bun
+runtime examples keep the same server and let each host own the client and the
+configuration; `hono-ventiws` mounts ventiws behind a Hono WebSocket route,
+`effect-rpc-ventiws` shows ventiws behind Effect RPC, and
 `express-session-ventiws` attaches ventiws to an Express upgrade. Each directory
 is a standalone project, not part of the repository's pnpm workspace.
 
-| Example                                              | Stack                 | Run                            |
-| ---------------------------------------------------- | --------------------- | ------------------------------ |
-| [`vanilla-ventiws`](vanilla-ventiws)                 | Node.js 22.18+        | `pnpm install && pnpm start`   |
-| [`bun-ventiws`](bun-ventiws)                         | Bun                   | `bun install && bun run start` |
-| [`effect-rpc-ventiws`](effect-rpc-ventiws)           | Node.js, Effect RPC 4 | `pnpm install && pnpm start`   |
-| [`express-session-ventiws`](express-session-ventiws) | Node.js, Express 5    | `pnpm install && pnpm start`   |
+| Example                                              | Stack                  | Run                            |
+| ---------------------------------------------------- | ---------------------- | ------------------------------ |
+| [`vanilla-ventiws`](vanilla-ventiws)                 | Node.js 22.18+         | `pnpm install && pnpm start`   |
+| [`bun-ventiws`](bun-ventiws)                         | Bun                    | `bun install && bun run start` |
+| [`hono-ventiws`](hono-ventiws)                       | Node.js 22.18+, Hono 5 | `pnpm install && pnpm start`   |
+| [`effect-rpc-ventiws`](effect-rpc-ventiws)           | Node.js, Effect RPC 4  | `pnpm install && pnpm start`   |
+| [`express-session-ventiws`](express-session-ventiws) | Node.js, Express 5     | `pnpm install && pnpm start`   |
 
 The Node.js projects carry their own `pnpm-workspace.yaml` so they are their own
 workspace roots: without it, a `pnpm install` run inside the example resolves
@@ -27,10 +29,15 @@ Each project runs TypeScript directly: Node.js strips types since 22.18, and Bun
 executes it natively. Only the Node.js projects need `@types/node`; Bun uses
 `@types/bun`.
 
-Both runtime examples run the same exchange: a ventiws `WebSocketServer` echoes
-one text frame, and the run ends by itself. Node reads `process.env` and dials
-with the ventiws `WebSocket`; Bun reads `Bun.env` and dials with Bun's built-in
-`WebSocket` and DOM handlers.
+The vanilla and Bun runtime examples run the same exchange: a ventiws
+`WebSocketServer` echoes one text frame, and the run ends by itself. Node reads
+`process.env` and dials with the ventiws `WebSocket`; Bun reads `Bun.env` and
+dials with Bun's built-in `WebSocket` and DOM handlers.
+
+`hono-ventiws` registers `/ws` with `upgradeWebSocket` from `@hono/node-server`
+and passes a `noServer: true` ventiws `WebSocketServer` to `serve`'s
+`websocket.server` option. Its `onMessage` echoes text and binary frames, and
+`pnpm test` runs text and binary echo smoke tests against the example.
 
 `effect-rpc-ventiws` is a four-file project instead: `rpc.ts` defines the RPC
 group and handlers, `server.ts` implements Effect's `SocketServer` over a
