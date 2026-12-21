@@ -3,6 +3,7 @@
 //! rather than a stale dereference. JavaScript memory is never retained.
 
 const napi = @import("napi-zig");
+const connection_write = @import("../server/connection_write.zig");
 const instance = @import("../server/instance.zig");
 const payload = @import("../socket/payload.zig");
 const status = @import("../socket/status.zig");
@@ -45,7 +46,12 @@ pub fn close_socket(
     };
     const result = target.sockets.close(handle.index, handle.generation, code, reason);
     if (result == .ok) {
-        if (target.connection_at(handle.index)) |conn| conn.send_close(target.io.io(), handle.generation, code, reason) catch {};
+        const conn = target.connection_at(handle.index) orelse {
+            return @backingInt(status.Status.closed);
+        };
+        if (!connection_write.request_close(conn, target.io.io(), handle.generation, code, reason)) {
+            return @backingInt(status.Status.closed);
+        }
     }
     return @backingInt(result);
 }
@@ -71,5 +77,10 @@ pub fn resume_socket(env: napi.Env, server: u40, connection: u64) !Status {
 pub fn socket_buffered_amount(env: napi.Env, server: u40, connection: u64) !u32 {
     const target = instance.lookup(env, server) orelse return error.UnknownServer;
     const handle = instance.resolve_connection(target, connection) orelse return 0;
-    return target.sockets.buffered(handle.index, handle.generation);
+    const ring = target.sockets.buffered(handle.index, handle.generation);
+    const extra: u32 = if (target.connection_at(handle.index)) |conn|
+        @intCast(connection_write.pending_bytes(conn, target.io.io()))
+    else
+        0;
+    return ring + extra;
 }

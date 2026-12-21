@@ -49,11 +49,14 @@ fn accept_one(target: *instance.Instance, io: std.Io, stream: std.Io.net.Stream)
         thread.join();
         conn.thread = null;
     }
+    // Attach before spawning so shutdown always observes an accepted stream.
+    conn.attach_stream(io, stream);
     conn.thread = std.Thread.spawn(
         .{},
         session.serve,
         .{ target, handle.index, handle.generation, stream },
     ) catch {
+        _ = conn.take_stream(io);
         _ = target.slab.release(handle.index);
         stream.close(io);
         return;

@@ -15,6 +15,7 @@ test {
     _ = @import("channel/callbacks_test.zig");
     _ = @import("server/instance_test.zig");
     _ = @import("server/connection_test.zig");
+    _ = @import("server/write_queue_test.zig");
     _ = @import("socket/payload_test.zig");
     _ = @import("socket/socket_test.zig");
     _ = @import("socket/socket_ops_test.zig");

@@ -57,7 +57,11 @@ function withWindow(bits: number): string {
 test.each([
   ["the default offer", "permessage-deflate; client_max_window_bits", NEGOTIATED],
   ["a bare offer", "permessage-deflate", NEGOTIATED],
-  ["a client window below 15", "permessage-deflate; client_max_window_bits=10", NEGOTIATED],
+  [
+    "a client window below 15",
+    "permessage-deflate; client_max_window_bits=10",
+    `${NEGOTIATED}; client_max_window_bits=10`,
+  ],
   ["a server window of 15", "permessage-deflate; server_max_window_bits=15", withWindow(15)],
   [
     "the second configuration",

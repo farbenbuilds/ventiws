@@ -3,6 +3,7 @@
 //! The inbound half is `socket_inbound.zig`.
 
 const napi = @import("napi-zig");
+const connection_write = @import("../server/connection_write.zig");
 const instance = @import("../server/instance.zig");
 const payload = @import("../socket/payload.zig");
 const queues = @import("../socket/queues.zig");
@@ -27,9 +28,9 @@ pub fn server_undelivered_messages(env: napi.Env, server: u40) !u64 {
     return target.undelivered.load(.acquire);
 }
 
-/// Writes every staged payload, oldest first. A refused or undelivered record is
-/// counted and released so a later pump cannot retry bytes the connection will
-/// never accept.
+/// Moves staged payloads, oldest first, into each connection's bounded outbox.
+/// The writer thread owns the socket; a full outbox leaves the record in place
+/// and reports backpressure so a retry can move it without losing bytes.
 fn flush(target: *instance.Instance) status.Status {
     const io = target.io.io();
     while (queues.take_outbound(&target.sockets)) |view| {
@@ -40,12 +41,20 @@ fn flush(target: *instance.Instance) status.Status {
         }
         const live = target.slab.generation_at(view.index);
         const conn = target.connection_at(view.index);
-        const delivered = if (live != null and live.? == view.generation and conn != null) blk: {
-            conn.?.send_data(io, view.generation, view.kind, view.bytes) catch break :blk false;
-            break :blk true;
-        } else false;
+        if (live == null or conn == null or live.? != view.generation) {
+            queues.release_outbound(&target.sockets, view);
+            _ = target.undelivered.fetchAdd(1, .monotonic);
+            continue;
+        }
+        connection_write.enqueue(conn.?, io, view.kind, view.generation, view.bytes) catch |err| switch (err) {
+            error.QueueFull => return .backpressure,
+            error.Closed => {
+                queues.release_outbound(&target.sockets, view);
+                _ = target.undelivered.fetchAdd(1, .monotonic);
+                continue;
+            },
+        };
         queues.release_outbound(&target.sockets, view);
-        if (!delivered) _ = target.undelivered.fetchAdd(1, .monotonic);
     }
     return .ok;
 }

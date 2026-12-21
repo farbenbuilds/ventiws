@@ -95,6 +95,15 @@ test("a client accepts the unmasked frame a server refuses", () => {
   }
 });
 
+test("createCodec rejects out-of-range window bits", () => {
+  expect(() => createCodec(CODEC_ROLE.server, defaultOptions({ deflateWindowBits: 7 }))).toThrow(
+    /deflateWindowBits/,
+  );
+  expect(() => createCodec(CODEC_ROLE.server, defaultOptions({ inflateWindowBits: 16 }))).toThrow(
+    /inflateWindowBits/,
+  );
+});
+
 test("a refusal is reported once and stays reported", () => {
   const handle = serverCodec();
 

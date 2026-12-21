@@ -54,7 +54,7 @@ supports Zig 0.17 without a local fork.
 - Both artifacts are pure Zig over Tachyon and its transitive `zslay`; no C
   TLS, QUIC, compression, or event-loop library is linked. The current local
   ReleaseSafe checkout build on x86_64-linux measures `ventiws.node` at 371,256
-  bytes and `ventiws-engine.node` at 5,506,368 bytes
+  bytes and `ventiws-engine.node` at 5,515,088 bytes
   ([addon-size.md](addon-size.md)).
 - Every legal RFC 7692 window negotiates without the old below-15 refusal, and
   the engine route close and root Zig test layout are covered by
