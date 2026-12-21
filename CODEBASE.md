@@ -159,9 +159,11 @@ Outbound, codec route:
 On the engine route both lists are Tachyon's own read and write path:
 `src/engine/server/session.zig` reads frames, `src/engine/server/inbound.zig`
 stages messages into `src/engine/socket/queues.zig`, and `src/binding/inbound.ts`
-takes them out. Outbound staging in `src/engine/socket/payload.zig` is drained
-by `src/engine/ffi/socket_pump.zig`, which writes each frame through
-`src/engine/server/connection.zig`'s Tachyon split writer.
+takes them out. Outbound staging in `src/engine/socket/payload.zig` is drained by
+`src/engine/ffi/socket_pump.zig` into each connection's bounded outbox in
+`src/engine/server/write_queue.zig`; a per-connection writer thread in
+`src/engine/server/connection_write.zig` frames and flushes through Tachyon's
+split writer while the Node main thread stays non-blocking.
 
 ## Ownership
 

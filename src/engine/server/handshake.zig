@@ -48,7 +48,9 @@ pub fn perform(target: *instance.Instance, conn: *connection.Connection) !void {
     if (extensions.permessage_deflate != null) {
         const compressed = tachyon.max_compressed_len(target.config.limits.max_message_bytes) catch
             target.config.limits.max_message_bytes;
-        if (compressed > target.config.limits.max_message_bytes) split.write.set_max_message_size(compressed);
+        if (compressed > target.config.limits.max_message_bytes) {
+            split.write.set_max_message_size(compressed + 1);
+        }
     }
 
     var codec: ?*compression.Codec = null;

@@ -9,6 +9,7 @@ const capacities = @import("capacities.zig");
 const connection = @import("connection.zig");
 const handles = @import("../socket/handles.zig");
 const options = @import("options.zig");
+const write_queue = @import("write_queue.zig");
 const payload = @import("../socket/payload.zig");
 const registry = @import("registry.zig");
 const socket = @import("../socket/socket.zig");
@@ -62,7 +63,11 @@ pub const Instance = struct {
         if (index >= options.connection_capacity) return error.SlotOutOfRange;
         if (target.connections[index].load(.acquire)) |existing| return existing;
         const conn = try std.heap.smp_allocator.create(connection.Connection);
+        errdefer std.heap.smp_allocator.destroy(conn);
+        const storage = try std.heap.smp_allocator.alloc(u8, write_queue.storage_bytes);
+        errdefer std.heap.smp_allocator.free(storage);
         conn.* = .{};
+        conn.outbox.bytes = storage;
         target.connections[index].store(conn, .release);
         return conn;
     }
@@ -76,6 +81,7 @@ pub const Instance = struct {
             }
             if (conn.codec) |codec| codec.destroy(std.heap.smp_allocator);
             conn.codec = null;
+            if (conn.outbox.bytes.len > 0) std.heap.smp_allocator.free(conn.outbox.bytes);
             std.heap.smp_allocator.destroy(conn);
             slot.store(null, .release);
         }

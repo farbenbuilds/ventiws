@@ -7,29 +7,20 @@ const payload = @import("../socket/payload.zig");
 
 pub const close_reason_capacity = 123;
 pub const slot_count = 8;
+pub const storage_bytes = slot_count * @as(usize, capacities.message_capacity);
 
 pub const EnqueueError = error{ QueueFull, Closed };
 
-pub const Item = struct {
-    kind: payload.Kind,
-    generation: u32,
-    bytes: []const u8,
-};
-pub const Close = struct {
-    generation: u32,
-    code: u16,
-    reason: []const u8,
-};
 pub const Work = union(enum) {
     stop,
-    item: Item,
-    close: Close,
+    item: struct { kind: payload.Kind, generation: u32, bytes: []const u8 },
+    close: struct { generation: u32, code: u16, reason: []const u8 },
 };
 
 /// One writer thread's inbox. The head slot stays owned until `complete_item`,
 /// so a producer can only overwrite slots already consumed.
 pub const Outbox = struct {
-    bytes: [slot_count][@as(usize, capacities.message_capacity)]u8 = undefined,
+    bytes: []u8 = &.{},
     kinds: [slot_count]payload.Kind = @splat(.text),
     generations: [slot_count]u32 = @splat(0),
     lengths: [slot_count]u32 = @splat(0),
@@ -70,9 +61,11 @@ pub const Outbox = struct {
         defer queue.mutex.unlock(io);
         if (queue.stopping or queue.generation != generation) return error.Closed;
         if (queue.count == slot_count) return error.QueueFull;
-        if (data.len > queue.bytes[0].len) return error.QueueFull;
+        const slot_bytes = queue.bytes.len / slot_count;
+        if (slot_bytes == 0 or data.len > slot_bytes) return error.QueueFull;
         const slot = queue.tail;
-        @memcpy(queue.bytes[slot][0..data.len], data);
+        const offset = slot * slot_bytes;
+        @memcpy(queue.bytes[offset..][0..data.len], data);
         queue.kinds[slot] = kind;
         queue.generations[slot] = generation;
         queue.lengths[slot] = @intCast(data.len);
@@ -105,10 +98,12 @@ pub const Outbox = struct {
         }
         if (queue.count > 0) {
             const slot = queue.head;
+            const slot_bytes = queue.bytes.len / slot_count;
+            const offset = slot * slot_bytes;
             const work: Work = .{ .item = .{
                 .kind = queue.kinds[slot],
                 .generation = queue.generations[slot],
-                .bytes = queue.bytes[slot][0..queue.lengths[slot]],
+                .bytes = queue.bytes[offset..][0..queue.lengths[slot]],
             } };
             queue.mutex.unlock(io);
             return work;

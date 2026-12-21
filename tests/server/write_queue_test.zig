@@ -6,7 +6,8 @@ const write_queue = @import("../../src/engine/server/write_queue.zig");
 const io = std.testing.io;
 
 test "enqueue and wait preserve order, kind, and generation" {
-    var queue: write_queue.Outbox = .{};
+    var storage: [write_queue.storage_bytes]u8 = undefined;
+    var queue: write_queue.Outbox = .{ .bytes = &storage };
     queue.start(io, 7);
     defer queue.reset(io);
 
@@ -28,7 +29,8 @@ test "enqueue and wait preserve order, kind, and generation" {
 }
 
 test "the queue is bounded and frees a slot only on completion" {
-    var queue: write_queue.Outbox = .{};
+    var storage: [write_queue.storage_bytes]u8 = undefined;
+    var queue: write_queue.Outbox = .{ .bytes = &storage };
     queue.start(io, 1);
     defer queue.reset(io);
 
@@ -45,7 +47,8 @@ test "the queue is bounded and frees a slot only on completion" {
 }
 
 test "stale generations are refused and stop ends the wait" {
-    var queue: write_queue.Outbox = .{};
+    var storage: [write_queue.storage_bytes]u8 = undefined;
+    var queue: write_queue.Outbox = .{ .bytes = &storage };
     queue.start(io, 3);
     defer queue.reset(io);
 
@@ -57,7 +60,8 @@ test "stale generations are refused and stop ends the wait" {
 }
 
 test "a close request drains queued data first" {
-    var queue: write_queue.Outbox = .{};
+    var storage: [write_queue.storage_bytes]u8 = undefined;
+    var queue: write_queue.Outbox = .{ .bytes = &storage };
     queue.start(io, 4);
     defer queue.reset(io);
 
