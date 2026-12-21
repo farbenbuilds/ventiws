@@ -46,6 +46,11 @@ supports Zig 0.17 without a local fork.
   `tests/{channel,codec,ffi,server,socket}/**`, aggregated by `tests/root.zig`
   and entered through root `engine_tests.zig`. Zig formatting covers `src`,
   `tests`, `build.zig`, and `engine_tests.zig`.
+- Ship the Windows x64 codec addon inside the main `ventiws` package as
+  `dist/ventiws-win32-x64.node`, built and smoke-tested on a native
+  `windows-2025` shard. The six existing npm packages keep their trusted
+  publishers; the development engine route compiles on Windows and remains
+  runtime-tested on Linux.
 
 ## Consequences
 
@@ -53,8 +58,8 @@ supports Zig 0.17 without a local fork.
 
 - Both artifacts are pure Zig over Tachyon and its transitive `zslay`; no C
   TLS, QUIC, compression, or event-loop library is linked. The current local
-  ReleaseSafe checkout build on x86_64-linux measures `ventiws.node` at 371,256
-  bytes and `ventiws-engine.node` at 5,515,088 bytes
+  ReleaseSafe checkout build on x86_64-linux measures `ventiws.node` at 371,952
+  bytes and `ventiws-engine.node` at 5,513,776 bytes
   ([addon-size.md](addon-size.md)).
 - Every legal RFC 7692 window negotiates without the old below-15 refusal, and
   the engine route close and root Zig test layout are covered by
@@ -74,9 +79,6 @@ supports Zig 0.17 without a local fork.
 
 ## What this does not decide
 
-- Windows x64 packaging is settled by the separate Windows x64 release work, not
-  by this migration; the development engine route remains runtime-tested on
-  Linux.
 - The compiled capacities (`message_capacity` 64 KiB, `inbound_slots` 64,
   `connection_capacity` 128) and the 64 KiB engine-route burst behavior are
   unchanged by this migration.
