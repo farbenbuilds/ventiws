@@ -12,7 +12,7 @@ observable behaviour rather than its source. ventiws is not affiliated with the
 as the pinned contract, credited in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-**ventiws is at `1.0.0-rc.9`.** The surface may change between prereleases.
+**ventiws is at `1.0.0-rc.10`.** The surface may change between prereleases.
 The `ws` compatibility contract is tracked row by row in
 [COMPATIBILITY.md](COMPATIBILITY.md), and deliberate divergences and migration
 details are recorded there and in [docs/migrating.md](docs/migrating.md).

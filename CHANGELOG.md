@@ -5,6 +5,21 @@ All notable changes to this project are documented here. The format follows
 [Conventional Commits](.github/COMMIT_CONVENTION.md), so the commit subjects are the
 same information in a form `git log` can filter.
 
+## [1.0.0-rc.10] - 2026-12-21
+
+### Added
+
+- feat(build): add native Windows x64 support with a bundled addon (#110). The `windows-2025` publish shard builds and smoke-tests `win32-x64`, the loader resolves it, and the engine listener uses a cross-platform accept wait and listener port lookup. The Windows addon ships inside the main `ventiws` package as `dist/ventiws-win32-x64.node`, so the release still publishes the existing six npm packages and needs no new trusted-publisher package. CI cross-compiles the Windows addons and the Windows publish shard compiles the engine addon natively.
+
+### Changed
+
+- refactor(engine): remove codec helpers duplicated by Tachyon (#107). The codec now delegates UTF-8 validation, masking, close-code checks, and length markers to pinned Tachyon/zslay primitives, removes the dead `state.encode` wrapper, keeps the standard-library UTF-8 differential tests, and syncs the codec documentation.
+- perf(compat): optimize the public codec hot path (#108). Fused codec feed results now return one packed scalar, inbound reads reuse the received buffer for payload copies, uncompressed unmasked frames are framed without a codec crossing, and the send/message hot paths allocate fewer wrappers. Against pinned `ws` 8.23.3 on the 200,000-round-trip echo contract, ventiws measures 1.065x at 64 B, 1.111x at 1 KiB, 1.340x at 16 KiB, and 1.358x at 32 KiB (Node 24.21.0, linux/x64, three repeats).
+
+### Fixed
+
+- fix(ci): extend npm dist-tag promotion retries (#105). Version visibility checks now poll for up to ten minutes and transient `npm dist-tag add` failures retry, covering the registry propagation window that failed the rc.9 publish job after all packages had published; the manual promote job timeout is 20 minutes.
+
 ## [1.0.0-rc.9] - 2026-12-21
 
 ### Added
