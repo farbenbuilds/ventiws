@@ -2,7 +2,7 @@ import type { CodecKindName } from "../../binding/codec";
 import type { SocketState } from "../../types/socket";
 import type { SocketCallback } from "./argument-kind";
 import { booleanOption, type SendOptions } from "./send-options";
-import { defer, notOpenError, type SocketPayload } from "./payload";
+import { defer, notOpenError } from "./payload";
 import { frameError, writeFrame } from "./codec-outbound";
 import { createError } from "../errors";
 import { reportFailure } from "./send-failure";
@@ -12,11 +12,12 @@ import { reportFailure } from "./send-failure";
 /// a full event queue on one connection, the engine's a full ring across a server.
 export function sendFramed(
   state: SocketState,
-  payload: SocketPayload,
+  bytes: Buffer,
+  fallbackBinary: boolean,
   options: SendOptions | undefined,
   callback: SocketCallback | undefined,
 ): void {
-  const binary = booleanOption(options?.binary, payload.binary);
+  const binary = booleanOption(options?.binary, fallbackBinary);
   const fin = booleanOption(options?.fin, true);
   const compress = booleanOption(options?.compress, true);
   // A server never masks whatever the caller asked for, and `codec-outbound.ts` refuses it
@@ -30,9 +31,9 @@ export function sendFramed(
   const status = writeFrame(
     state,
     kind,
-    payload.bytes,
+    bytes,
     fin,
-    mayCompress(state, compress, fin, payload.bytes.length),
+    mayCompress(state, compress, fin, bytes.length),
     mask,
   );
 

@@ -47,9 +47,10 @@ pub fn codec_next(env: napi.Env, handle: u64, want_ends: abi.Arg) !?napi.Val {
 }
 
 /// Folds `bytes`, then copies the first event's payload into the caller's `out` when it
-/// fits. Returns `[kindCode, length, ends?]`, the positive byte length when the event did
-/// not fit `out`, null when no event came out, or a negative feed refusal. The event stays
-/// selected when it did not fit, so `codec_materialize` finishes it without feeding again.
+/// fits. Without `want_ends`, returns the scalar packed event (or the positive byte length
+/// when the event did not fit `out`), null when no event came out, or a negative feed
+/// refusal. With `want_ends`, returns `[kindCode, length, ends?, more]` instead. The event
+/// stays selected when it did not fit, so `codec_materialize` finishes it without feeding again.
 pub fn codec_process_into(
     env: napi.Env,
     handle: u64,
@@ -90,13 +91,20 @@ fn materialize(env: napi.Env, peer: anytype, want_ends: abi.Arg, out: []const u8
         return env.createUint32(@intCast(event.payload.len));
     }
     @memcpy(@constCast(out[0..event.payload.len]), event.payload);
-    const kind_code = try env.createUint32(@as(u32, @backingInt(event.kind)) << 16 | event.code);
-    const result = try env.createArrayWithLength(if (want_ends != 0) 3 else 2);
-    try result.setElement(env, 0, kind_code);
-    try result.setElement(env, 1, try env.createUint32(@intCast(event.payload.len)));
-    if (want_ends != 0) {
-        try result.setElement(env, 2, try fragment_array(env, peer.fragment_ends()));
+    const ends = if (want_ends != 0) try fragment_array(env, peer.fragment_ends()) else null;
+    const length = event.payload.len;
+    const kind_code: u32 = @as(u32, @backingInt(event.kind)) << 16 | event.code;
+    const more = peer.pending() > 1;
+    if (want_ends == 0) {
+        const value = try env.createFloat64(abi.pack_event(event.kind, event.code, length, more));
+        peer.take();
+        return value;
     }
+    const result = try env.createArrayWithLength(4);
+    try result.setElement(env, 0, try env.createUint32(kind_code));
+    try result.setElement(env, 1, try env.createUint32(@intCast(length)));
+    try result.setElement(env, 2, ends orelse try env.createNull());
+    try result.setElement(env, 3, try env.createBoolean(more));
     peer.take();
     return result;
 }

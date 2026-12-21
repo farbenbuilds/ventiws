@@ -7,9 +7,9 @@ export type NativeCodecEvent = [number, number, Buffer];
 /// The next retired event as `[kindCode, payload, ends?]`, packed like `NativeCodecInto`.
 export type NativeCodecNext = [number, Buffer, (number[] | null)?];
 
-/// A fused feed result: `[kindCode, length, ends?]`. The payload was copied into the
+/// A fused feed result: `[kindCode, length, ends?, more]`. The payload was copied into the
 /// caller's buffer, so only the length is needed.
-export type NativeCodecInto = [number, number, (number[] | null)?];
+export type NativeCodecInto = [number, number, (number[] | null)?, boolean?];
 
 export type NativeCodecAddon = {
   /// A ceiling above `engineLimits()`' is refused rather than clamped.
@@ -35,7 +35,8 @@ export type NativeCodecAddon = {
   /// Selects, copies, and retires the next event in one crossing, or null when none waits.
   codecNext(handle: bigint, wantEnds: number): NativeCodecNext | null;
   /// Folds bytes and copies the first event into `out`: null with no event, the positive
-  /// needed size when `out` was too small, a tuple on success, or a negative refusal.
+  /// needed size when `out` was too small, a scalar event when `wantEnds` is zero, a tuple
+  /// when `wantEnds` is set, or a negative refusal.
   codecProcessInto(
     handle: bigint,
     bytes: Uint8Array,

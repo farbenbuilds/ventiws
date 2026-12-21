@@ -3,6 +3,7 @@ import { writeCodecFrame, writeCodecHeader } from "../../binding/codec-encode";
 import type { SocketState } from "../../types/socket";
 import { isNumberValue } from "./argument-kind";
 import { isWritable } from "./codec-handle";
+import { writeUnmaskedFrame } from "./codec-unmasked";
 import { encodeFailure, type FrameStatus } from "./frame-status";
 
 /// What framing one frame did, in the vocabulary the send path already switches on.
@@ -10,9 +11,15 @@ export type { FrameStatus, FailureStatus } from "./frame-status";
 
 export { frameError } from "./frame-status";
 
-function ordinalOf(kind: CodecKindName): number {
-  return CODEC_KINDS.indexOf(kind);
-}
+const KIND_ORDINALS: Readonly<Record<CodecKindName, number>> = {
+  text: CODEC_KINDS.indexOf("text"),
+  binary: CODEC_KINDS.indexOf("binary"),
+  ping: CODEC_KINDS.indexOf("ping"),
+  pong: CODEC_KINDS.indexOf("pong"),
+  close: CODEC_KINDS.indexOf("close"),
+  rejected: CODEC_KINDS.indexOf("rejected"),
+  continuation: CODEC_KINDS.indexOf("continuation"),
+};
 
 /// The caller's own masking key, or empty for the engine to draw one. Reused rather than
 /// allocated per frame, because `generateMask` runs before every masked frame.
@@ -27,32 +34,6 @@ function maskFor(state: SocketState, mask: boolean): Uint8Array {
 }
 
 const NO_MASK = new Uint8Array(0);
-
-/// RFC 6455 section 5.2 wire opcodes; `CODEC_KINDS` ordinals are the ABI, not the wire.
-const WIRE_OPCODES: Readonly<Record<CodecKindName, number>> = {
-  continuation: 0,
-  text: 1,
-  binary: 2,
-  close: 8,
-  ping: 9,
-  pong: 10,
-  rejected: 0,
-};
-
-const CONTROL_KINDS: ReadonlySet<CodecKindName> = new Set(["close", "ping", "pong"]);
-
-/// A small unmasked frame's header is two octets, so it is written here rather than in a
-/// crossing. Everything else (extended lengths, masking, compression) goes to the codec.
-function smallHeader(kind: CodecKindName, fin: boolean, length: number): Buffer | null {
-  if (length >= 126) return null;
-
-  if (CONTROL_KINDS.has(kind) && (!fin || length > 125)) return null;
-  const header = Buffer.allocUnsafe(2);
-  header[0] = (fin ? 0x80 : 0) | WIRE_OPCODES[kind];
-  header[1] = length;
-
-  return header;
-}
 
 /// Frames one message and writes it. A server does not mask, so the role is decided by
 /// the codec rather than the caller: a masked frame from a server is a protocol error a
@@ -74,24 +55,15 @@ export function writeFrame(
   if (handle === null) return "closed";
 
   if (!isWritable(state)) return state.transport?.writableEnded === true ? "closed" : "closing";
-  const ordinal = ordinalOf(kind);
 
-  // Uncompressed unmasked frames take the writev shape: the header is a few bytes and the
-  // payload goes out as its own chunk, so no frame-sized buffer is allocated or copied per
-  // message. A masked frame stays on the fused path, where the codec masks the payload.
+  // Uncompressed unmasked frames are framed in JavaScript without a codec crossing;
+  // masked and compressed frames stay on the fused native path.
   if (!compress && (state.isServer || !mask)) {
-    const header = smallHeader(kind, fin, payload.byteLength);
+    const direct = writeUnmaskedFrame(state, kind, payload, fin);
 
-    if (header !== null) {
-      if (state.transport === null) return "closed";
-      state.transport.cork();
-      state.transport.write(header);
-      state.transport.write(payload);
-      state.transport.uncork();
+    if (direct !== null) return direct;
 
-      return "ok";
-    }
-
+    const ordinal = KIND_ORDINALS[kind];
     const out = Buffer.allocUnsafe(headerSize(payload.byteLength, false));
     const written = writeCodecHeader(handle, ordinal, fin, payload.byteLength, mask, NO_MASK, out);
 
@@ -108,7 +80,7 @@ export function writeFrame(
 
   const framed = writeCodecFrame(
     handle,
-    ordinal,
+    KIND_ORDINALS[kind],
     fin,
     payload,
     compress,

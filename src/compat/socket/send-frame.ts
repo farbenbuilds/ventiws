@@ -10,9 +10,9 @@ import { isCallback, type SocketCallback } from "./argument-kind";
 import { sendFramed } from "./codec-send";
 import { reportWithoutClosing } from "./lifecycle";
 import { notAttachedError } from "./send-failure";
-import { defer, notOpenError, toPayload, type SocketPayload } from "./payload";
+import { defer, notOpenError, toPayload } from "./payload";
 import { isBlob, sendBlob } from "./send-blob";
-import { booleanOption, sendOptionsFrom, type SendOptions } from "./send-options";
+import { booleanOption, isOptionsObject, type SendOptions } from "./send-options";
 import { applySendStatus } from "./send-status";
 
 /// Frames and stages one message. Exported, and not reached through `sendData` by the blob
@@ -24,32 +24,48 @@ export function framePayload<Data, Options, Callback>(
   options: Options,
   callback: Callback,
 ): void {
-  const failure = resolveCallback(options, callback);
-  const sendOptions = sendOptionsFrom(options);
+  let failure: SocketCallback | undefined;
+  let sendOptions: SendOptions | undefined;
+
+  if (isCallback(options)) {
+    failure = options;
+  } else {
+    if (callback !== undefined && isCallback(callback)) failure = callback;
+
+    if (isOptionsObject(options)) sendOptions = options;
+  }
 
   // A blob is read before it is framed, so it leaves through its own path; the callback is
   // the only report, which is what `ws` does with one too.
+  if (Buffer.isBuffer(data)) {
+    frameResolved(state, data, true, sendOptions, failure);
+
+    return;
+  }
+
   if (isBlob(data)) {
     sendBlob(state, data, sendOptions, failure);
 
     return;
   }
 
-  frameResolved(state, toPayload(data), sendOptions, failure);
+  const payload = toPayload(data);
+  frameResolved(state, payload.bytes, payload.binary, sendOptions, failure);
 }
 
 /// Frames a payload that is already bytes; the queued non-blob path converts before it
 /// queues, so this is only reached once `send`'s synchronous validation has happened.
 export function frameResolved(
   state: SocketState,
-  payload: SocketPayload,
+  bytes: Buffer,
+  binary: boolean,
   options: SendOptions | undefined,
   failure: SocketCallback | undefined,
 ): void {
   if (state.readyState !== OPEN) {
     // `sendAfterClose`: the bytes are accounted and the callback is told, nothing
     // else. Routing this through `reportFailure` would close a merely mid-close socket.
-    state.bufferedExtra += payload.bytes.length;
+    state.bufferedExtra += bytes.length;
     defer(failure, notOpenError(state.readyState));
 
     return;
@@ -58,7 +74,7 @@ export function frameResolved(
   if (state.codec !== null) {
     // The codec frames for a socket that has a transport, so a message goes out as a
     // frame rather than as bytes the engine would have to frame.
-    sendFramed(state, payload, options, failure);
+    sendFramed(state, bytes, binary, options, failure);
 
     return;
   }
@@ -72,28 +88,16 @@ export function frameResolved(
     return;
   }
 
-  const binary = sendBinary(options, payload.binary);
+  const effectiveBinary = sendBinary(options, binary);
 
   const status = sendSocket(
     state.attachment.server,
     state.attachment.connection,
-    payload.bytes,
-    binary,
+    bytes,
+    effectiveBinary,
   );
 
   applySendStatus(state, status, failure);
-}
-
-/// `ws` treats a function in the options position as the callback.
-export function resolveCallback<Options, Callback>(
-  options: Options,
-  callback: Callback,
-): SocketCallback | undefined {
-  if (isCallback(options)) return options;
-
-  if (isCallback(callback)) return callback;
-
-  return undefined;
 }
 
 function sendBinary(options: SendOptions | undefined, fallback: boolean): boolean {

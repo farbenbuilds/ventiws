@@ -1,4 +1,7 @@
 import {
+  CODEC_EVENT_BASE,
+  CODEC_EVENT_MORE,
+  CODEC_LENGTH_SPACE,
   CODEC_OUTCOME,
   codecFailure,
   codecFailureCode,
@@ -6,14 +9,12 @@ import {
   feedCodecCount,
   materializeCodec,
   processCodecInto,
-  type CodecFirst,
 } from "../../binding/codec";
 import type { SocketState } from "../../types/socket";
 import { createError } from "../errors";
 import { CLOSED } from "../ready-state";
-import { isNumberValue } from "./argument-kind";
 import { closeCodec } from "./codec-handle";
-import { isDeliveryPaused } from "./codec-deferral";
+import { isDeliveryPaused, type Resume } from "./codec-deferral";
 import { deliver } from "./codec-events";
 import { failureByCode, refuseByCodec } from "./codec-refusal";
 import { failConnection } from "./lifecycle";
@@ -47,46 +48,51 @@ export function failOnThrow(state: SocketState, error: Error): void {
 /// than overwriting a queued payload, and the tail is re-fed once drained: pausing the
 /// transport here would deadlock a peer that only sends in response. `resume` is the
 /// caller's drain, run if the delivery pauses.
-export function consume(
-  state: SocketState,
-  handle: bigint,
-  chunk: Buffer,
-  resume: () => void,
-): void {
+export function consume(state: SocketState, handle: bigint, chunk: Buffer, resume: Resume): void {
   const wantEnds = state.binaryType === "fragments";
 
   for (;;) {
     let count: number;
-    let first: CodecFirst | null = null;
+    let kindCode = 0;
+    let payload: Buffer | null = null;
+    let ends: readonly number[] | null = null;
+    let more = false;
 
     // The deferred path pauses before the take, so it cannot use the fused call: that call
     // retires the first event before the pause decision is made.
     if (state.allowSynchronousEvents === false) {
       count = feedCodecCount(handle, chunk);
     } else {
-      // The read's bytes bound the first event's payload; a message assembled across reads
-      // can exceed it, and the codec then reports the size for one materialize call.
-      let out = Buffer.allocUnsafe(chunk.length);
+      let out = chunk;
       let processed = processCodecInto(handle, chunk, wantEnds, out);
 
-      if (isNumberValue(processed) && processed > 0) {
+      if (
+        !Array.isArray(processed) &&
+        processed !== null &&
+        processed > 0 &&
+        processed < CODEC_EVENT_BASE
+      ) {
         out = Buffer.allocUnsafe(processed);
         processed = materializeCodec(handle, wantEnds, out);
       }
 
-      // A successful fold consumes the whole input, so the resume offset is the chunk
-      // length; only a refusal carries its own.
       if (processed === null) {
         count = chunk.length;
-      } else if (isNumberValue(processed)) {
-        count = processed;
-      } else {
+      } else if (Array.isArray(processed)) {
         count = chunk.length;
-        first = {
-          kindCode: processed[0],
-          payload: out.subarray(0, processed[1]),
-          ends: processed[2] ?? null,
-        };
+        kindCode = processed[0];
+        payload = out.subarray(0, processed[1]);
+        ends = processed[2] ?? null;
+        more = processed[3] ?? false;
+      } else if (processed >= CODEC_EVENT_BASE) {
+        count = chunk.length;
+        more = processed >= CODEC_EVENT_MORE;
+        const packed = processed - CODEC_EVENT_BASE - (more ? CODEC_EVENT_MORE : 0);
+        kindCode = Math.floor(packed / CODEC_LENGTH_SPACE);
+        const length = packed - kindCode * CODEC_LENGTH_SPACE;
+        payload = out.subarray(0, length);
+      } else {
+        count = processed;
       }
     }
 
@@ -94,7 +100,7 @@ export function consume(
     // loses the local `chunk` and leaves the codec holding half a frame, which garbles the next
     // message or refuses the connection for a fault the peer never committed.
     try {
-      deliver(state, resume, first);
+      deliver(state, resume, kindCode, payload, ends, more);
     } catch (error) {
       failOnThrow(
         state,
