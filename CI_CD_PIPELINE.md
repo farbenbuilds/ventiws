@@ -48,6 +48,7 @@ dist-tag recovery are in [CONTRIBUTE.md](CONTRIBUTE.md#releasing).
 | `bindings`      | `ubuntu-24.04-arm`                          | `linux-arm64-gnu`                                     |
 | `bindings`      | `macos-15-intel`                            | `darwin-x64`                                          |
 | `bindings`      | `macos-15`                                  | `darwin-arm64`                                        |
+| `bindings`      | `windows-2025`                              | `win32-x64`                                           |
 | `bindings-musl` | `ubuntu-24.04` (`node:24-alpine` container) | `linux-x64-musl`                                      |
 | `publish`       | `ubuntu-24.04`                              | the bundle, the staged manifests, and the npm publish |
 
@@ -64,11 +65,6 @@ a private one, so going private silently loses a published platform.
 `node:24-alpine` already carries a Node the JavaScript actions can run, which a
 bare `alpine` image does not.
 
-There is no `win32-x64` row. The pinned `napi-zig` asks for
-`x86_64-windows-none`, an ABI-less target with no `ws2_32` to link, so no
-Windows addon can be built on any runner. `src/builds/platforms.zig` records
-the reason.
-
 Each shard runs `pnpm exec vitest run --no-file-parallelism
 tests/binding/addon.test.ts tests/binding/codec` against the addon it just
 built, so no platform is published on the evidence that it compiled. That loads
@@ -80,22 +76,18 @@ suites already run in `zig-test.yml`.
 
 `publish.yml` does not gate a pull request. A pull request that changes the
 engine, the addon ABI, or the loader can be merged and still ship a broken
-release, because nothing in the gating matrix runs a second platform.
-
-It also cannot publish a Windows package, for the same reason it has no
-`win32-x64` row. That is a packaging gap on top of a runtime one: Tachyon's
-engine route is only runtime-tested on Linux, and no Windows artifact is built
-or tested. The release smoke test stays limited to loading and framing on the
-native platform runners.
+release, because nothing in the gating matrix runs a second platform. The
+release smoke test covers loading and framing on every native platform runner,
+including `windows-2025` for `win32-x64`.
 
 ## Publishing
 
 `publish.yml` holds no npm secret. `id-token: write` is the whole credential:
 npm exchanges the run's OIDC token for a short-lived publish token, and the same
-token signs the provenance attestation. Each of the six packages has a trusted
+token signs the provenance attestation. Each of the seven packages has a trusted
 publisher on npm naming `publish.yml` and the `npm` environment, so a different
-workflow cannot publish even with a valid OIDC token. All six need the record,
-the five binding packages included; a missing one fails the publish at that
+workflow cannot publish even with a valid OIDC token. All seven need the record,
+the six binding packages included; a missing one fails the publish at that
 package with `ENEEDAUTH`. Each package's trusted publisher must also allow
 dist-tag management over OIDC. Configuring these is a maintainer step with an
 interactive 2FA challenge; [CONTRIBUTE.md](CONTRIBUTE.md#releasing) holds the
@@ -110,13 +102,13 @@ publish: `bump.yml` pushes it with the release app's installation token
 with `GITHUB_TOKEN` starts no run. The manual dispatch's `promote` job repairs
 dist-tags with the same `npm` environment and npm 12.2.0 client, without
 rebuilding or republishing; it runs `scripts/promote-latest.mjs`, which checks
-that all six versions are visible before changing any tag and moves `ventiws`
+that all seven versions are visible before changing any tag and moves `ventiws`
 last.
 
 The publish is not transactional: a failure part way leaves the earlier packages
 on the registry. `napi-zig publish` treats an already-published version as a
 skip rather than an error, so a re-run of the same tag is safe. The manual
-dispatch is only for versions already present on all six packages.
+dispatch is only for versions already present on all seven packages.
 
 The `release` job runs only for a tag whose publish succeeded and writes the
 GitHub Release from the changelog sections, marked a prerelease while the
@@ -264,16 +256,16 @@ default and finish in a couple of minutes.
 
 ## Running a gate locally
 
-| Workflow       | Local equivalent                                                                                                                                             |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ts-lint.yml`  | `pnpm lint && pnpm format:check && pnpm typecheck`                                                                                                           |
-| `zig-lint.yml` | `zig fmt --check --exclude zig-pkg src tests build.zig engine_tests.zig`                                                                                     |
-| `nix-lint.yml` | `nix fmt -- --check $(git ls-files '*.nix' \| grep -v '\.zon\.nix$')`                                                                                        |
-| `ts-test.yml`  | `pnpm build:binding && pnpm exec vitest run tests/protocol tests/compat/options`                                                                             |
-| `zig-test.yml` | `zig build test --summary all && pnpm test`                                                                                                                  |
-| `autobahn.yml` | `pnpm build` then `node tests/autobahn/echo-server.mjs`; the suite runs in the action                                                                        |
-| `perf.yml`     | `pnpm build && pnpm bench`, or `pnpm build && pnpm bench --gate` for the verdict                                                                             |
-| `publish.yml`  | `pnpm run build:bindings -- --platform=<one of the five>`, then `pnpm exec vitest run --no-file-parallelism tests/binding/addon.test.ts tests/binding/codec` |
+| Workflow       | Local equivalent                                                                                                                                            |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ts-lint.yml`  | `pnpm lint && pnpm format:check && pnpm typecheck`                                                                                                          |
+| `zig-lint.yml` | `zig fmt --check --exclude zig-pkg src tests build.zig engine_tests.zig`                                                                                    |
+| `nix-lint.yml` | `nix fmt -- --check $(git ls-files '*.nix' \| grep -v '\.zon\.nix$')`                                                                                       |
+| `ts-test.yml`  | `pnpm build:binding && pnpm exec vitest run tests/protocol tests/compat/options`                                                                            |
+| `zig-test.yml` | `zig build test --summary all && pnpm test`                                                                                                                 |
+| `autobahn.yml` | `pnpm build` then `node tests/autobahn/echo-server.mjs`; the suite runs in the action                                                                       |
+| `perf.yml`     | `pnpm build && pnpm bench`, or `pnpm build && pnpm bench --gate` for the verdict                                                                            |
+| `publish.yml`  | `pnpm run build:bindings -- --platform=<one of the six>`, then `pnpm exec vitest run --no-file-parallelism tests/binding/addon.test.ts tests/binding/codec` |
 
 `pnpm lint` already runs `scripts/check-conventions.mjs`. A full-tree
 `pnpm exec lefthook run pre-commit --all-files` also runs the staged-file
@@ -286,18 +278,16 @@ and `pnpm typecheck` and `pnpm test` for staged TypeScript files. The
 ## What a run does not cover
 
 - Any gating workflow on a platform other than `ubuntu-24.04`.
-  `publish.yml` builds and smoke-tests a second platform, but only on its own
-  schedule: a pull request is gated on Linux alone.
-- WebSocket traffic on Windows, and the suite files that open a socket. No
-  Windows binding is built or published: upstream `napi-zig`'s Windows target is
-  ABI-less (`x86_64-windows-none`) with no `ws2_32` to link, and Tachyon's
-  engine route is only runtime-tested on Linux. Treat Windows as unsupported
-  rather than a gate-tested platform.
+  `publish.yml` builds and smoke-tests every published platform, but only on
+  tag pushes: a pull request is gated on Linux alone.
+- The full suite and socket-opening tests on Windows. `publish.yml` builds
+  `win32-x64` on `windows-2025` and loads and round-trips frames through the
+  addon, but no pull-request gate runs the suite there, and Tachyon's engine
+  route is only runtime-tested on Linux.
 - `linux-arm64-musl`, `linux-arm-gnu`, `linux-arm-musl`, `freebsd-x64`,
-  `android-arm64`, and every Windows triple. A published ventiws ships five
-  platform packages and the loader names those five, so a host outside them
+  `android-arm64`, and every other Windows triple. A published ventiws ships six
+  platform packages and the loader names those six, so a host outside them
   installs cleanly and is told what exists rather than reaching a missing file.
-  Windows is a deliberate gap, not an oversight: see the release matrix above.
 - Any `ws` conformance scenario that the vendored `ws` 8.22.0 devDependency
   cannot itself satisfy; the two implementations are compared, so a `ws` defect
   is a shared blind spot.

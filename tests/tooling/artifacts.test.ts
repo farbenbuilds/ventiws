@@ -63,6 +63,7 @@ test("every published platform is built on a native runner in the release workfl
     ["linux-arm64-gnu", "ubuntu-24.04-arm"],
     ["darwin-x64", "macos-15-intel"],
     ["darwin-arm64", "macos-15"],
+    ["win32-x64", "windows-2025"],
   ]);
 
   const shards = scheduledShards();

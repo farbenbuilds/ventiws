@@ -2,7 +2,7 @@ name: Publish
 
 # A tag starts a publish. `bump.yml` pushes it with the release app's token because a
 # `GITHUB_TOKEN` tag push starts no run; `pnpm release` remains the hand-pushed path.
-# Manual dispatch repairs dist-tags for a version already published on all six packages.
+# Manual dispatch repairs dist-tags for a version already published on all seven packages.
 on:
   push:
     tags:
@@ -50,8 +50,9 @@ jobs:
           - name: darwin-arm64
             os: macos-15
             platform: darwin-arm64
-          # No win32-x64 shard: napi-zig 0.3.1 asks for an ABI-less x86_64-windows-none
-          # target that cannot link ws2_32. src/builds/platforms.zig records the reason.
+          - name: win32-x64
+            os: windows-2025
+            platform: win32-x64
     environment:
       name: Release
       url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -237,7 +238,7 @@ jobs:
         run: pnpm exec napi-zig publish
 
       - name: Point latest at this release
-        # Bindings move first and ventiws last, after all six versions are visible.
+        # Bindings move first and ventiws last, after all seven versions are visible.
         env:
           TAG: ${{ github.ref_name }}
         run: node scripts/promote-latest.mjs "${TAG#v}"

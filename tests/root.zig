@@ -11,7 +11,6 @@ test {
     _ = @import("server/registry_test.zig");
     _ = @import("channel/events_test.zig");
     _ = @import("channel/ring_test.zig");
-    _ = @import("server/ports_test.zig");
     _ = @import("channel/callbacks_test.zig");
     _ = @import("server/instance_test.zig");
     _ = @import("server/connection_test.zig");

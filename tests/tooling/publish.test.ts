@@ -102,7 +102,7 @@ const FAILURES: ReadonlyArray<readonly [string, readonly string[], readonly stri
     TARGETS.slice(0, -1),
     [`binding-${TARGETS.at(-1)}`, "declared but not built"],
   ],
-  ["a platform nobody declared is refused", [...TARGETS, "win32-x64"], ["win32-x64"]],
+  ["a platform nobody declared is refused", [...TARGETS, "freebsd-x64"], ["freebsd-x64"]],
 ];
 
 test.each(FAILURES)("%s", (_name, built, needles) => {

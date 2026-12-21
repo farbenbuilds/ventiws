@@ -114,7 +114,7 @@ test("tag pushes publish, manual recovery is available, and the page follows a s
   expect(RELEASE_HEADER).not.toContain("id-token");
 });
 
-test("OIDC, the npm client, and six-package promotion sit on the publish job", () => {
+test("OIDC, the npm client, and seven-package promotion sit on the publish job", () => {
   // `pnpm/setup` strips the bundled npm, and a client below 12.2.0 cannot write a
   // dist-tag over OIDC. Both grants belong to the job that publishes, not the page job.
   expect(PUBLISH_JOB).toContain("id-token: write");

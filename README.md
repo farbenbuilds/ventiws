@@ -33,15 +33,10 @@ it matches, so the install needs no compiler:
 | Linux arm64, glibc          | `@ventiws/binding-linux-arm64-gnu` |
 | macOS x64                   | `@ventiws/binding-darwin-x64`      |
 | macOS arm64 (Apple silicon) | `@ventiws/binding-darwin-arm64`    |
+| Windows x64                 | `@ventiws/binding-win32-x64`       |
 
 Any other host installs ventiws with no addon behind it, and the first
 `WebSocketServer` says so by name and lists the platforms above.
-
-**Windows is not supported yet.** There is no published addon, because the
-pinned `napi-zig` asks the build for an ABI-less `x86_64-windows-none` target
-that has no `ws2_32` to link, and the engine route is only runtime-tested on
-Linux. Building in a checkout does not change that, so a Windows checkout is a
-place to edit the code, not to run a server.
 
 Working in the tree:
 

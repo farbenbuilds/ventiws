@@ -23,7 +23,9 @@ const TARGET_CASES: readonly TargetCase[] = [
   ["darwin", "x64", "musl", "darwin-x64"],
   ["darwin", "arm64", "gnu", "darwin-arm64"],
   ["darwin", "arm64", "musl", "darwin-arm64"],
-  ["win32", "x64", "gnu", undefined],
+  ["win32", "x64", "gnu", "win32-x64"],
+  ["win32", "x64", "musl", "win32-x64"],
+  ["win32", "arm64", "gnu", undefined],
   ["freebsd", "x64", "gnu", undefined],
   ["aix", "ppc64", "gnu", undefined],
 ];
@@ -39,6 +41,7 @@ test("the published target list names one scoped package each", () => {
     "linux-x64-musl",
     "darwin-x64",
     "darwin-arm64",
+    "win32-x64",
   ]);
 
   for (const target of PUBLISHED_TARGETS) {
@@ -46,62 +49,53 @@ test("the published target list names one scoped package each", () => {
   }
 });
 
-type MissingCase = {
-  readonly name: string;
-  readonly root: string | undefined;
-  readonly platform: string;
-  readonly arch: string;
-  readonly target: AddonTarget | undefined;
-  readonly must: readonly string[];
-  readonly mustNot?: readonly string[];
-};
-
-const MISSING_CASES: readonly MissingCase[] = [
-  {
-    name: "an installed target that npm skipped",
-    root: "/opt/app/node_modules/ventiws",
-    platform: "linux",
-    arch: "x64",
-    target: "linux-x64-gnu",
-    must: [
-      "linux-x64-gnu",
-      "/opt/app/node_modules/ventiws",
-      "optional dependency",
-      "pnpm build:binding",
-    ],
-  },
-  {
-    name: "a broken package layout",
-    root: undefined,
-    platform: "linux",
-    arch: "x64",
-    target: "linux-x64-gnu",
-    must: ["Reinstalling"],
-    mustNot: ["pnpm build:binding"],
-  },
-  {
-    name: "an unpublished platform",
-    root: "/opt/app/node_modules/ventiws",
-    platform: "freebsd",
-    arch: "x64",
-    target: undefined,
-    must: ["freebsd-x64", "linux-x64-gnu", "pnpm build:binding"],
-  },
+type MissingCase = readonly [
+  name: string,
+  root: string | undefined,
+  platform: string,
+  arch: string,
+  target: AddonTarget | undefined,
+  must: readonly string[],
+  mustNot?: readonly string[],
 ];
 
-test.each(MISSING_CASES)("the missing-addon message explains $name", (missing) => {
-  const message = missingAddonMessage(
-    missing.root,
-    missing.platform,
-    missing.arch,
-    missing.target,
-    PUBLISHED_TARGETS,
-  );
+const MISSING_CASES: readonly MissingCase[] = [
+  [
+    "an installed target that npm skipped",
+    "/opt/app/node_modules/ventiws",
+    "linux",
+    "x64",
+    "linux-x64-gnu",
+    ["linux-x64-gnu", "/opt/app/node_modules/ventiws", "optional dependency", "pnpm build:binding"],
+  ],
+  [
+    "a broken package layout",
+    undefined,
+    "linux",
+    "x64",
+    "linux-x64-gnu",
+    ["Reinstalling"],
+    ["pnpm build:binding"],
+  ],
+  [
+    "an unpublished platform",
+    "/opt/app/node_modules/ventiws",
+    "freebsd",
+    "x64",
+    undefined,
+    ["freebsd-x64", "win32-x64", "pnpm build:binding"],
+  ],
+];
 
-  for (const text of missing.must) expect(message).toContain(text);
+for (const [name, root, platform, arch, target, must, mustNot] of MISSING_CASES) {
+  test(`the missing-addon message explains ${name}`, () => {
+    const message = missingAddonMessage(root, platform, arch, target, PUBLISHED_TARGETS);
 
-  for (const text of missing.mustNot ?? []) expect(message).not.toContain(text);
-});
+    for (const text of must) expect(message).toContain(text);
+
+    for (const text of mustNot ?? []) expect(message).not.toContain(text);
+  });
+}
 
 test("a Bun host is pointed at bun install", () => {
   const message = missingAddonMessage(

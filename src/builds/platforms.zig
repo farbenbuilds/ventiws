@@ -10,11 +10,8 @@ pub const scope = "@ventiws";
 /// release gate, because the two have to agree and a list in only one of them lets the
 /// other drift. The build narrows `.npm.platforms` per shard so a runner compiles only
 /// what it can, and `napi_zig` generates the scaffolded manifest from that narrowed
-/// list, so one shard's manifest declares one platform where the release needs five.
+/// list, so one shard's manifest declares one platform where the release needs six.
 const Manifest = struct { platforms: []const []const u8 };
-
-// `windows_x64` is absent on both layers: `napi_zig`'s ABI-less target has no
-// `ws2_32` to link, and the `xev` loop fails `accept` and `read` on Windows.
 
 const manifest_path = "src/builds/platforms.json";
 

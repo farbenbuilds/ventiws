@@ -9,7 +9,8 @@ export type AddonTarget =
   | "linux-arm64-gnu"
   | "linux-x64-musl"
   | "darwin-x64"
-  | "darwin-arm64";
+  | "darwin-arm64"
+  | "win32-x64";
 
 /// The npm scope the binding packages live under. A name prefix, not a directory.
 export const ADDON_SCOPE = "@ventiws";
@@ -22,6 +23,7 @@ export const PUBLISHED_TARGETS: readonly AddonTarget[] = [
   "linux-x64-musl",
   "darwin-x64",
   "darwin-arm64",
+  "win32-x64",
 ];
 
 /// The package carrying the addon for `target`, e.g. `@ventiws/binding-darwin-arm64`.
@@ -39,7 +41,8 @@ export function addonTarget(
 ): AddonTarget | undefined {
   if (nodePlatform === "darwin") return darwinTarget(nodeArch);
 
-  // Windows resolves to nothing: the pinned toolchain cannot link a Windows target.
+  if (nodePlatform === "win32") return nodeArch === "x64" ? "win32-x64" : undefined;
+
   if (nodePlatform !== "linux") return undefined;
 
   if (nodeArch === "x64") return `linux-x64-${libc}`;

@@ -171,8 +171,8 @@ pin. Development dependencies follow the pnpm lockfile. Never edit `zig-pkg/**`.
    `build.zig.zon`, `README.md`, and the `CHANGELOG.md` section for that merge's
    commits; commits it; and pushes the `v<version>` tag. A merge labeled
    `release:skip` stops at the merge and writes none of it.
-   `.github/workflows/publish.yml` then builds the five platform binding packages
-   across five native build slots, checks the tag against `package.json`
+   `.github/workflows/publish.yml` then builds the six platform binding packages
+   across six native build slots, checks the tag against `package.json`
    (`scripts/check-release-tag.mjs`), assembles `npm/`, publishes the bindings
    before the main package, promotes `latest`, and writes the GitHub Release.
 2. Pass lint, format, typecheck, unit, and build, then run the `ws` conformance
@@ -195,7 +195,7 @@ The publish is not transactional: a failure part way leaves the earlier packages
 on the registry. `napi-zig publish` treats an already-published version as a
 skip rather than an error, so re-running the same tag is safe, but a release
 that half-succeeded is repaired by re-running the tag workflow. The manual
-dispatch is only for versions already present on all six packages.
+dispatch is only for versions already present on all seven packages.
 
 ### What the next version is
 
@@ -224,8 +224,8 @@ also set; a prerelease label on a stable version targets the next patch.
 with nothing published. A merge with no release label still releases: use the
 skip label when that is not wanted.
 
-Every publish then promotes all five bindings and `ventiws` to the `latest`
-dist-tag, prerelease or not. The workflow checks that all six versions exist
+Every publish then promotes all six bindings and `ventiws` to the `latest`
+dist-tag, prerelease or not. The workflow checks that all seven versions exist
 before changing any tag, confirms each binding tag, and moves `ventiws` last.
 Each package's trusted publisher must allow dist-tag management over OIDC.
 If a publish succeeded but promotion failed, repair the existing version without
@@ -235,7 +235,7 @@ rebuilding or republishing it:
 gh workflow run publish.yml -f version="$VERSION"
 ```
 
-Use the version that is already present on npm for all six packages, and run
+Use the version that is already present on npm for all seven packages, and run
 this after any active tag publish has finished. The manual run uses the same
 `npm` environment and npm 12.2.0 client, does not rebuild or republish, and
 checks version availability before it changes any dist-tag.
@@ -252,8 +252,8 @@ gh workflow run bump.yml -f base=minor -f preid=stable
 together.
 
 The publish job holds no npm secret. `id-token: write` is the whole credential,
-because each of the six packages has a trusted publisher on npm naming
-`publish.yml` and the `npm` environment. All six need the record, the five
+because each of the seven packages has a trusted publisher on npm naming
+`publish.yml` and the `npm` environment. All seven need the record, the six
 binding packages included: a missing one fails the publish at that package with
 `ENEEDAUTH`, before the main package is reached. npm requires an interactive 2FA
 challenge to configure one and refuses a bypass-2FA token, so it is a maintainer
@@ -261,7 +261,8 @@ step:
 
 ```sh
 for p in ventiws @ventiws/binding-linux-x64-gnu @ventiws/binding-linux-arm64-gnu \
-         @ventiws/binding-linux-x64-musl @ventiws/binding-darwin-x64 @ventiws/binding-darwin-arm64; do
+         @ventiws/binding-linux-x64-musl @ventiws/binding-darwin-x64 \
+         @ventiws/binding-darwin-arm64 @ventiws/binding-win32-x64; do
   npm trust github "$p" --file publish.yml --repo farbenbuilds/ventiws --env npm --allow-publish --yes
 done
 ```
@@ -269,7 +270,7 @@ done
 npm allows several trusted publishers per package and can only attach one to a
 package that already exists, which is why the first release had to use a token.
 
-A release publishes six packages: `ventiws` plus one per platform. A platform
+A release publishes seven packages: `ventiws` plus one per platform. A platform
 that fails to build fails the release rather than shipping a version that cannot
 be installed on it, which is what `pnpm stage:publish` checks for and what makes
 the per-shard upload a gate rather than a convenience.

@@ -10,6 +10,7 @@ const bindings = [
   "@ventiws/binding-linux-x64-musl",
   "@ventiws/binding-darwin-x64",
   "@ventiws/binding-darwin-arm64",
+  "@ventiws/binding-win32-x64",
 ];
 
 const names = [...bindings, "ventiws"];
@@ -36,7 +37,7 @@ function registry(missing, read = JSON.stringify) {
   return { calls, run, tags };
 }
 
-test("promotes all five bindings before ventiws after preflighting all six versions", async () => {
+test("promotes all six bindings before ventiws after preflighting all seven versions", async () => {
   const { calls, run, tags } = registry();
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
 
@@ -46,7 +47,7 @@ test("promotes all five bindings before ventiws after preflighting all six versi
     log.mockRestore();
   }
 
-  expect(calls.slice(0, 6)).toEqual(
+  expect(calls.slice(0, names.length)).toEqual(
     names.map((name) => [
       "view",
       `${name}@${fixtureVersion}`,
@@ -58,7 +59,7 @@ test("promotes all five bindings before ventiws after preflighting all six versi
   expect(calls.filter(([command]) => command === "dist-tag")).toEqual(
     names.map((name) => ["dist-tag", "add", `${name}@${fixtureVersion}`, "latest"]),
   );
-  expect(calls.slice(6).filter(([command]) => command === "view")).toEqual(
+  expect(calls.slice(names.length).filter(([command]) => command === "view")).toEqual(
     names.map((name) => ["view", name, "dist-tags.latest", "--json", "--prefer-online"]),
   );
   expect([...tags.keys()]).toEqual(names);
