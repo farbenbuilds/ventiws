@@ -31,7 +31,7 @@ test("the development addon exposes the engine and shares the codec build", () =
   const addon = loadEngineAddon();
   const publicAddon = loadAddon();
 
-  expect(addon.http3Available()).toBe(true);
+  expect(addon.http3Available()).toBe(false);
   expect(addon.engineVersion()).toBe(publicAddon.engineVersion());
   expect(addon.engineLimits()).toEqual(publicAddon.engineLimits());
   expect(addon.codecCreate).toBeTypeOf("function");

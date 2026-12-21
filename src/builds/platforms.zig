@@ -50,9 +50,11 @@ pub fn resolve(b: *std.Build) []const napi_zig.Platform {
 }
 
 fn read(b: *std.Build) []const napi_zig.Platform {
+    const manifest_path_full = b.root.joinString(b.allocator, manifest_path) catch
+        @panic("out of memory");
     const source = std.Io.Dir.cwd().readFileAlloc(
         b.graph.io,
-        b.path(manifest_path).getPath(b),
+        manifest_path_full,
         b.allocator,
         .limited(8 * 1024),
     ) catch @panic("cannot read " ++ manifest_path);

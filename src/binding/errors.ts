@@ -15,6 +15,7 @@ const NATIVE_ERROR_CODES = {
   InvalidConnectionCapacity: "ERR_INVALID_OPTION",
   InvalidMessageCapacity: "ERR_INVALID_OPTION",
   InvalidFrameCapacity: "ERR_INVALID_OPTION",
+  InvalidWindowBits: "ERR_INVALID_OPTION",
   ThreadsafeFunctionUnavailable: "ERR_PROTOCOL",
   // States of the host, not ABI mismatches.
   CapacityExhausted: "ERR_INVALID_STATE",

@@ -15,15 +15,15 @@ nix develop
 pnpm install
 ```
 
-`nix develop` pins pnpm 12.4.2 and Zig 0.16.0 and supplies Node.js from nixpkgs
-(currently 24.21.0). On musl hosts use `nix develop .#musl`; the checked-in
-`.envrc` selects it under `direnv`. Without Nix, install Node.js 22.23.4 or
-newer (24.22.1 and 26.12.1 are the fixed patches in those release lines),
-pnpm 12.4.2, and Zig 0.16.0. CI runs Node 24.22.1, pnpm 12.4.2, and Zig
-0.16.0. The first `pnpm build:binding` compiles the engine's vendored C
-dependencies into `.zig-cache/`, which takes minutes and about a gigabyte;
-later builds are incremental, so leave `.zig-cache` and `zig-pkg` alone.
-Cross-compile with `zig build -Dtarget=<triple>`.
+`nix develop` pins pnpm 12.4.2 and Zig 0.17.1 from zig-overlay on
+`nixos-unstable`, and supplies Node.js from nixpkgs. On musl hosts use
+`nix develop .#musl`; the checked-in `.envrc` selects it under `direnv`.
+Without Nix, install Node.js 22.23.4 or newer (24.22.1 and 26.12.1 are the
+fixed patches in those release lines), pnpm 12.4.2, and Zig 0.17.1. CI runs
+Node 24.22.1, pnpm 12.4.2, and Zig 0.17.1. The first `pnpm build:binding`
+fetches and builds the pinned Tachyon and `napi-zig` sources into
+`.zig-cache/` and `zig-pkg/`; later builds are incremental, so leave both
+alone. Cross-compile with `zig build -Dtarget=<triple>`.
 
 ## Script contract
 
@@ -94,11 +94,13 @@ reviewer checks:
 - Every peer-controlled length, count, and queue capped; exhaustion is a typed
   error or backpressure, never growth. Peer data reaches JavaScript as a copy.
 - The published npm package declares no npm runtime dependency. Native pins live
-  in `build.zig.zon` (`napi-zig`, `uWebZockets`, `zslay`, and `libdeflate`);
-  `napi-zig` is a fork, so keep it synced with `yuku-toolchain/napi-zig`, carry
-  only the patch documented in `docs/forks.md`, and pin it by tag plus commit. A
-  public type is declared once and re-exported, and generated `.d.ts` output is
-  never hand-edited.
+  in `build.zig.zon` (`tachyon` and `napi_zig`); `zslay` arrives transitively
+  through Tachyon, so there is no second copy or direct root pin. Upstream
+  `napi-zig` is pinned by commit and Tachyon by tag plus hash; update
+  [docs/forks.md](docs/forks.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+  with any pin change. No first-party fork is carried today. A public type is
+  declared once and re-exported, and generated `.d.ts` output is never
+  hand-edited.
 - `tsconfig.json` runs in `strict`, and a compiler option is never weakened to
   land a change. Types stay readable: explicit unions, a named alias for every
   non-trivial inline shape, generics no deeper than one parameter and one
@@ -128,10 +130,15 @@ reviewer checks:
 - A protocol change needs the Autobahn gate, which `autobahn.yml` starts for a
   Zig, build-manifest, harness, or toolchain change, and `pnpm test:autobahn`
   runs it by hand with Docker.
-- Zig unit tests live in `src/engine-tests/`, one `<module>_test.zig` per testable
-  module, aggregated by `root.zig` and entered through `src/engine_tests.zig`.
-  Run them with `zig build test`. When a unit under test allocates, use a
+- Zig unit tests live in the repository-root `tests/` tree, one
+  `<module>_test.zig` per testable module under
+  `tests/{channel,codec,ffi,server,socket}/**`, aggregated by `tests/root.zig`
+  and entered through the root `engine_tests.zig`. Run them with
+  `zig build test`. The engine-coupled `session` and `connections` modules keep
+  their coverage in `tests/binding/`. When a unit under test allocates, use a
   leak-detecting allocator.
+- Zig formatting covers `src`, `tests`, `build.zig`, and `engine_tests.zig` with
+  `zig fmt --check --exclude zig-pkg src tests build.zig engine_tests.zig`.
 - Performance work cites measured numbers from `pnpm bench` on a quiet host with
   the `ws` baseline from the same run, and labels estimates as estimates.
   [docs/performance.md](docs/performance.md) describes the legs, the fairness
@@ -151,11 +158,12 @@ release artifact.
 
 ## Dependency updates
 
-Native dependencies are pinned by hash in `build.zig.zon`: change the pin and
-the matching row of [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) in the same
+Native dependencies are pinned by hash in `build.zig.zon`: change the pin,
+regenerate the `zon2nix` files, update [docs/forks.md](docs/forks.md) and the
+matching row of [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) in the same
 commit, rebuild from a clean cache so a stale artifact cannot hide an ABI change,
-and run the conformance suite plus Autobahn. Development dependencies follow the
-pnpm lockfile. Never edit `zig-pkg/**`.
+and run the conformance suite plus Autobahn. Tachyon owns the transitive `zslay`
+pin. Development dependencies follow the pnpm lockfile. Never edit `zig-pkg/**`.
 
 ## Releasing
 

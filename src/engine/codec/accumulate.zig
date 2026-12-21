@@ -4,7 +4,7 @@
 //! The input is read-only: the codec copies into its own buffer and unmasks the copy, so
 //! the caller's bytes are never mutated and may be fed again after a resume.
 
-const zslay = @import("zslay");
+const zslay = @import("tachyon").zslay;
 const events = @import("events.zig");
 const mask = @import("mask.zig");
 const utf8 = @import("utf8.zig");
@@ -18,7 +18,7 @@ pub fn consume(State: type, peer: *State, input: []const u8, offset: *usize) !vo
     const decoded = peer.conn.decoded_header orelse return error.ProtocolError;
     // A length past the ceiling was already named by `header.inspect`, so this is a backstop.
     if (decoded.payload_len > max_message) return error.PayloadTooLarge;
-    const opcode: zslay.Opcode = @enumFromInt(decoded.header.opcode);
+    const opcode: zslay.Opcode = @fromBackingInt(@intCast(decoded.header.opcode));
     const position = peer.conn.payload_bytes_processed;
     const remaining = decoded.payload_len - position;
     const available: u64 = @intCast(input.len - offset.*);

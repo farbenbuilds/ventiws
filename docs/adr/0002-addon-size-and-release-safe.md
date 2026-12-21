@@ -1,6 +1,8 @@
 # ADR 0002: keep ReleaseSafe and shrink the addon at the build graph
 
-- Status: accepted
+- Status: accepted; superseded in part by [ADR 0004](0004-tachyon-native-engine.md)
+  (ReleaseSafe remains; the uWebZockets build-graph reduction and HTTP/3 profile
+  below are historical)
 - Date: 2026-10-22
 - Decides: how the native addon is optimized for size, and what a size reduction
   may not trade away

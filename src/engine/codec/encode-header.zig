@@ -3,7 +3,7 @@
 //! message. The fused `encode.zig` owns the compressed path, where the wire length is not
 //! known until the compressor runs.
 
-const zslay = @import("zslay");
+const zslay = @import("tachyon").zslay;
 const events = @import("events.zig");
 const header = @import("header.zig");
 const outbound = @import("outbound.zig");
@@ -48,7 +48,7 @@ pub fn format_header(
         .rsv1 = false,
         .rsv2 = false,
         .rsv3 = false,
-        .opcode = @intFromEnum(opcode),
+        .opcode = @backingInt(opcode),
         .mask = masked,
         .payload_len = header.length_field(payload_len),
     };

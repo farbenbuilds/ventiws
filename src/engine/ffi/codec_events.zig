@@ -14,7 +14,7 @@ pub fn codec_event(env: napi.Env, handle: u64) !?napi.Val {
     const event = peer.selected_event() orelse return null;
     const buffer = try env.createBuffer(event.payload.len);
     @memcpy(buffer.data[0..event.payload.len], event.payload);
-    const kind = try env.createUint32(@intFromEnum(event.kind));
+    const kind = try env.createUint32(@backingInt(event.kind));
     const code = try env.createUint32(event.code);
     const result = try env.createArrayWithLength(3);
     try result.setElement(env, 0, kind);
@@ -35,7 +35,7 @@ pub fn codec_next(env: napi.Env, handle: u64, want_ends: abi.Arg) !?napi.Val {
     };
     const buffer = try env.createBuffer(event.payload.len);
     @memcpy(buffer.data[0..event.payload.len], event.payload);
-    const kind_code = try env.createUint32(@as(u32, @intFromEnum(event.kind)) << 16 | event.code);
+    const kind_code = try env.createUint32(@as(u32, @backingInt(event.kind)) << 16 | event.code);
     const result = try env.createArrayWithLength(if (want_ends != 0) 3 else 2);
     try result.setElement(env, 0, kind_code);
     try result.setElement(env, 1, buffer.val);
@@ -90,7 +90,7 @@ fn materialize(env: napi.Env, peer: anytype, want_ends: abi.Arg, out: []const u8
         return env.createUint32(@intCast(event.payload.len));
     }
     @memcpy(@constCast(out[0..event.payload.len]), event.payload);
-    const kind_code = try env.createUint32(@as(u32, @intFromEnum(event.kind)) << 16 | event.code);
+    const kind_code = try env.createUint32(@as(u32, @backingInt(event.kind)) << 16 | event.code);
     const result = try env.createArrayWithLength(if (want_ends != 0) 3 else 2);
     try result.setElement(env, 0, kind_code);
     try result.setElement(env, 1, try env.createUint32(@intCast(event.payload.len)));

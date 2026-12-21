@@ -2,36 +2,21 @@
     .name = .ventiws,
     .version = "1.0.0-rc.6",
     .fingerprint = 0x66c665792a0706f4, // Changing this has security and trust implications.
-    .minimum_zig_version = "0.16.0",
+    .minimum_zig_version = "0.17.1",
     .dependencies = .{
-        // farbenbuilds/uWebZockets v2.0.6, the upstream release that packages
-        // the vendor overlay and emits function/data sections for the size pass.
-        .uWebZockets = .{
-            .url = "git+https://github.com/farbenbuilds/uWebZockets?ref=v2.0.6#a74f1251389d51009b72a77695850b3c7bd7f538",
-            .hash = "uWebZockets-2.0.6-SD3SPNB0KgCJmT4NxpuxAuVfoTt8QSgz_jZP5P3gcqs-",
+        // farbenbuilds/tachyon v0.1.6, the first-party engine this tree is built
+        // against. Its module re-exports the pinned zslay codec, so the graph
+        // carries one copy rather than a second direct pin.
+        .tachyon = .{
+            .url = "https://github.com/farbenbuilds/tachyon/archive/refs/tags/v0.1.6.tar.gz",
+            .hash = "tachyon-0.1.6-YdCJDqpCBQAdLMd__87m-joNY_bQbNKB_HSfY_kRLBQL",
         },
 
-        // farbenbuilds/zslay
-        // The frame codec in `src/engine/codec` is a state machine over this
-        // package's pure primitives, so the two paths onto the wire agree by
-        // construction. Pinned to the artifact uWebZockets already resolves, so
-        // the build graph carries one copy rather than two.
-        .zslay = .{
-            .url = "https://github.com/farbenbuilds/zslay/archive/refs/tags/v0.2.1.tar.gz",
-            .hash = "zslay-0.2.1-OB-IfBl0AQCHCIVUH0AbAjErcCG_LNkaLp8Gz1BUXnoy",
-        },
-
-        // farbenbuilds/napi-zig: yuku-toolchain/napi-zig v0.3.1 plus the
-        // npm-release fix that honors the requested optimize mode.
+        // Upstream yuku-toolchain/napi-zig, pinned to the Zig 0.17 support
+        // branch commit. No fork is carried.
         .napi_zig = .{
-            .url = "git+https://github.com/farbenbuilds/napi-zig?ref=v0.3.1-ventiws.1#038912638dbcaab61ba0bde912339200434de11a",
-            .hash = "napi_zig-0.2.0-XRkY0XsYAgDIh9b-qjtT8olotHwNKi_6GSNKHwxLUR_d",
-        },
-        // ebiggers/libdeflate: the same revision the engine vendors, resolved directly so
-        // the codec-only addon can compress without importing or linking the engine.
-        .libdeflate = .{
-            .url = "git+https://github.com/ebiggers/libdeflate#92e6a0db9fa848d742f9eb286c92afc60f2c3dda",
-            .hash = "N-V-__8AAEaRCwCsYb_rSsH72Pb6DNFQLSjdRzTFOVsJWcoB",
+            .url = "git+https://github.com/yuku-toolchain/napi-zig?ref=zig-0.17#6794971cbc9d5dfc88b5e2f0babbf9208f01afb3",
+            .hash = "napi_zig-0.2.0-XRkY0TEWAgB3K3JZLlS-T5Q3-FaVqxWjZ3XqC-xUphCa",
         },
     },
     .paths = .{

@@ -1,7 +1,7 @@
 //! The receive half of the frame codec: bytes in, decoded events out, no queue, and no
 //! knowledge of the caller. The frame state machine is `zslay.Conn`, the engine's own.
 
-const zslay = @import("zslay");
+const zslay = @import("tachyon").zslay;
 const events = @import("events.zig");
 const complete = @import("complete.zig");
 const accumulate = @import("accumulate.zig");
@@ -62,7 +62,7 @@ pub fn receive() type {
                 }) catch unreachable,
                 .message = try growth.buffer(u8).init(@min(floor, trusted.max_message)),
                 .validate_utf8 = trusted.validate_utf8,
-                .inflate = inflate.Message.init(trusted.permessage_deflate),
+                .inflate = inflate.Message.init_windowed(trusted.permessage_deflate, trusted.inflate_window_bits),
                 .max_message_bytes = trusted.max_message,
                 .max_fragments_per_message = trusted.max_fragments,
             };

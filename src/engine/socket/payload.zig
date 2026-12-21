@@ -36,10 +36,10 @@ pub fn payload_ring(comptime slots: usize, comptime slot_bytes: usize) type {
         pub const slot_capacity = slot_bytes;
 
         bytes: [slots][slot_bytes]u8 = undefined,
-        kinds: [slots]Kind = .{.text} ** slots,
-        indices: [slots]u32 = .{0} ** slots,
-        generations: [slots]u32 = .{0} ** slots,
-        lengths: [slots]u32 = .{0} ** slots,
+        kinds: [slots]Kind = @splat(.text),
+        indices: [slots]u32 = @splat(0),
+        generations: [slots]u32 = @splat(0),
+        lengths: [slots]u32 = @splat(0),
         sequences: [slots]std.atomic.Value(usize) align(std.atomic.cache_line) = initial_sequences(),
         dropped: std.atomic.Value(u64) = .init(0),
         enqueue_pos: std.atomic.Value(usize) align(cache_line) = .init(0),

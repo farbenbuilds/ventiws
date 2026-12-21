@@ -1,15 +1,16 @@
 //! The development engine addon's exports: the server lifecycle and the per-connection
-//! operations over uWebZockets. `lib.zig` re-exports these only when `build_options.engine`
+//! operations over Tachyon. `lib.zig` re-exports these only when `build_options.engine`
 //! is set, so the published addon never imports this file or the engine behind it.
 
-const uwz = @import("uWebZockets");
+const build_options = @import("build_options");
 const server_io = @import("engine/ffi/server_io.zig");
 const socket_inbound = @import("engine/ffi/socket_inbound.zig");
 const socket_io = @import("engine/ffi/socket_io.zig");
 const socket_pump = @import("engine/ffi/socket_pump.zig");
 
+/// Tachyon has no HTTP/3 implementation; the capability flag reports the gap.
 pub fn http3_available() bool {
-    return uwz.http3_available;
+    return build_options.http3;
 }
 
 pub const create_server = server_io.create_server;

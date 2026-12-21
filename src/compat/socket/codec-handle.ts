@@ -20,6 +20,8 @@ export function openCodec(state: SocketState, role: number): bigint {
     maxFragments: state.maxFragments,
     validateUtf8: state.validateUtf8,
     permessageDeflate: state.compressible,
+    deflateWindowBits: state.deflateWindowBits,
+    inflateWindowBits: state.inflateWindowBits,
   });
 
   state.codec = handle;

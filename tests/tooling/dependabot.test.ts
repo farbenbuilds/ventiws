@@ -50,6 +50,11 @@ test("every dependabot entry is weekly UTC, grouped, quiet, and release-safe", (
     const prefix = ecosystem === "github-actions" ? "ci(actions)" : "chore(deps)";
     expect(body).toContain(`prefix: "${prefix}"`);
     expect(body).toContain('assignees:\n      - "Coder-Blue"');
-    expect(body).toContain('labels:\n      - "enhancement"\n      - "release:skip"');
+    expect(body).toContain(
+      'labels:\n      - "enhancement"\n      - "release:skip"\n      - "dependencies"',
+    );
+
+    if (ecosystem === "npm") expect(body).toContain('      - "javascript"');
+    else expect(body).not.toContain('"javascript"');
   }
 });

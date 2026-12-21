@@ -4,7 +4,7 @@
 export const PERMESSAGE_DEFLATE = "permessage-deflate";
 
 /// Declining a peer's context takeover is legal in both directions and is what
-/// `uWebZockets` does on its own WebSocket route, so a message compressed on either route
+/// Tachyon does on its own WebSocket route, so a message compressed on either route
 /// is a message the other can read.
 export const NO_CONTEXT_TAKEOVER = {
   server_no_context_takeover: "",

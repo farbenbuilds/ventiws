@@ -36,3 +36,19 @@ pub const path_capacity = 256;
 pub const min_frame_bytes: u32 = 125;
 pub const max_port: u32 = 65_535;
 pub const max_backlog: u32 = 65_535;
+
+/// Per-connection transport buffers for one Tachyon stream. Fixed so no connection allocates.
+pub const transport_read_capacity: usize = 16 * 1024;
+pub const transport_write_capacity: usize = 16 * 1024;
+/// Write-half composition storage, disjoint from the stream's writer buffer.
+pub const connection_write_capacity: usize = 16 * 1024;
+/// Upgrade request head; RFC 6455 requires no larger bound for a WebSocket handshake.
+pub const head_capacity: usize = 16 * 1024;
+/// Close payload buffer, two code octets plus a 123-byte UTF-8 reason.
+pub const close_capacity: usize = 125;
+/// Write composition buffer; must exceed the 14-byte maximum frame header.
+pub const compose_capacity: usize = 32;
+/// RFC 7692 compressed output for one message, sized by Tachyon's loose upper bound.
+pub const compressed_capacity: usize = 96 * 1024;
+/// Transmit queue nodes for automatic close and pong replies plus application frames.
+pub const tx_node_count: usize = 4;

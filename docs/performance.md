@@ -45,7 +45,7 @@ payload bytes only on every leg, so it excludes that framing.
 The public `ws` surface uses the codec route: Node owns the transport and a Zig
 frame codec owns the framing on the Node thread (`CODEBASE.md`, and
 [docs/adr/0001](adr/0001-transport-and-framing-ownership.md)). That is what a
-consumer runs, so it is what the gate reads. The engine route binds µWebZockets'
+consumer runs, so it is what the gate reads. The engine route binds Tachyon's
 own listener and crosses an engine thread per message; the public surface
 cannot use it, and it is kept as a reference row so the cost of that boundary
 stays visible in every report.

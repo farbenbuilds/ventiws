@@ -64,7 +64,7 @@ export const reportOf = (messages = CONTRACT.messages): ReportFixture => ({
     nodeVersion: "24.21.0",
     nodeAbi: "137",
     pnpmVersion: "12.4.2",
-    zigVersion: "0.16.0",
+    zigVersion: "0.17.1",
     lockfileSha256: "f".repeat(64),
     ventiwsVersion: "1.0.0-beta.5",
     wsVersion: "8.21.3",

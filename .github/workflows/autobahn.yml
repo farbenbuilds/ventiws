@@ -117,8 +117,8 @@ jobs:
     # The critical path is the suite plus roughly 160s of setup. The budget is
     # set by the cold-build path rather than the warm one: the Zig cache key
     # hashes `build.zig`, `build.zig.zon`, and `src/builds/**`, and a change to
-    # any of them with no prefix fallback available compiles BoringSSL, lsquic,
-    # libdeflate, and zlib from source, which is minutes on its own. Unchanged
+    # any of them with no prefix fallback available compiles the Tachyon engine from
+    # source, which is minutes on its own. Unchanged
     # from `main` on purpose: sharding cut the suite, but nothing on this side cut
     # the build.
     timeout-minutes: 60
@@ -137,7 +137,7 @@ jobs:
 
       - uses: mlugg/setup-zig@v2
         with:
-          version: 0.16.0
+          version: 0.17.1
           use-cache: false
 
       - name: Restore Zig caches
@@ -146,9 +146,9 @@ jobs:
           path: |
             .zig-cache
             zig-pkg
-          key: zig-0.16.0-${{ runner.os }}-${{ github.repository }}-${{ hashFiles('build.zig', 'build.zig.zon', 'src/builds/**') }}
+          key: zig-0.17.1-${{ runner.os }}-${{ github.repository }}-${{ hashFiles('build.zig', 'build.zig.zon', 'src/builds/**') }}
           restore-keys: |
-            zig-0.16.0-${{ runner.os }}-${{ github.repository }}-
+            zig-0.17.1-${{ runner.os }}-${{ github.repository }}-
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile

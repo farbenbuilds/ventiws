@@ -30,7 +30,7 @@ pub fn socket_slab(
         /// Parsed inbound messages waiting for the Node main thread, filled by the
         /// engine thread. `server/capacities.zig` says why this is deeper than `ring`.
         inbound: InboundRing = .{},
-        slots: [capacity]Slot = [_]Slot{.{}} ** capacity,
+        slots: [capacity]Slot = @splat(.{}),
 
         /// Resets a record for a freshly acquired connection generation.
         pub fn open(slab: *Self, index: u32, generation: u32) void {
@@ -52,9 +52,8 @@ pub fn socket_slab(
             return ops.send(slot, &slab.ring, index, generation, kind, data);
         }
 
-        /// Validates a close code and reason, then refuses with `policy_violation` until the
-        /// engine-thread drain exists: nothing is staged and the record stays open. A second
-        /// close gets the same refusal.
+        /// Validates a close code and reason and enters `closing`. The FFI layer
+        /// sends the frame over the connection's serialized write half.
         pub fn close(slab: *Self, index: u32, generation: u32, code: u16, reason: []const u8) Status {
             const slot = slab.slot_at(index) orelse return .invalid_handle;
             slot.lock();

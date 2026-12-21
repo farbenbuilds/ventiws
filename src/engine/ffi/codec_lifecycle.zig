@@ -13,7 +13,8 @@ const c = napi.c;
 /// Builds a codec and returns a generation-checked handle. The two ceilings are the
 /// `maxPayload` and `maxFragments` a caller set, honoured exactly and refused rather than
 /// clamped above the compiled ceiling. The two flags are 1 unless the caller asked otherwise,
-/// and `permessage_deflate` is 0 unless the handshake answered `Sec-WebSocket-Extensions`.
+/// `permessage_deflate` is 0 unless the handshake answered `Sec-WebSocket-Extensions`, and
+/// the two windows carry the negotiated 8..15-bit compressor and decompressor windows.
 pub fn codec_create(
     env: napi.Env,
     role: abi.Arg,
@@ -21,14 +22,18 @@ pub fn codec_create(
     max_message: abi.Arg,
     max_fragments: abi.Arg,
     permessage_deflate: abi.Arg,
+    deflate_window_bits: abi.Arg,
+    inflate_window_bits: abi.Arg,
 ) !u64 {
-    if (role > @intFromEnum(handles.Role.server)) return error.InvalidRole;
+    if (role > @backingInt(handles.Role.server)) return error.InvalidRole;
     const side: handles.Role = if (role == 0) .client else .server;
-    const trusted = try limits.Limits.trust(
+    const trusted = try limits.Limits.trust_windowed(
         max_message,
         max_fragments,
         validate_utf8 != 0,
         permessage_deflate != 0,
+        deflate_window_bits,
+        inflate_window_bits,
     );
     const handle = try handles.create(env.handle, side, trusted);
     errdefer _ = handles.destroy(env.handle, handle.to_int());
