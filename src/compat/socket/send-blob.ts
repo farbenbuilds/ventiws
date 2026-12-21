@@ -14,15 +14,20 @@ import { defer, notOpenError } from "./payload";
 import { framePayload } from "./send-frame";
 import type { SendOptions } from "./send-options";
 
-/// The minimum shape of a `Blob` this accepts, checked structurally because a global
-/// `Blob` is absent on a Node build without it and a cross-realm one is not `instanceof`.
+/// The minimum shape of a `Blob` this accepts. The fast path uses the host global; a
+/// cross-realm or structural blob falls through to the checked shape below.
 type BlobLike = {
   readonly size: number;
   arrayBuffer(): Promise<ArrayBuffer>;
 };
 
 export function isBlob(value: unknown): value is BlobLike {
+  const blob = globalThis.Blob;
+
+  if (blob instanceof Function && value instanceof blob) return true;
+
   if (value === null || value === undefined || isCallable(value)) return false;
+
   const candidate = Object(value);
 
   return isCallback(candidate.arrayBuffer) && isNumberValue(candidate.size);

@@ -17,9 +17,7 @@ export function driveInbound(state: SocketState, transport: Duplex, pending?: Bu
   });
 }
 
-/// Feeds one read and delivers what it decoded. A deferred delivery holds earlier bytes, so
-/// this read would decode out of order; `ws` queues it too, and dropping it is how a peer
-/// outrunning the application loses messages.
+/// Feeds one read; a deferred delivery holds earlier bytes, so queue this read behind them.
 export function ingest(state: SocketState, chunk: Buffer): void {
   const handle = codecOf(state);
 
@@ -31,13 +29,10 @@ export function ingest(state: SocketState, chunk: Buffer): void {
     return;
   }
 
-  consume(state, handle, chunk, () => {
-    guardedResume(state);
-  });
+  consume(state, handle, chunk, guardedResume);
 }
 
-/// What a deferred delivery resumes with, through the same guard as the read that started
-/// it: a throw from a handler on a deferred socket arrives from a `setImmediate`.
+/// Deferred resume guard, matching the synchronous read path.
 function guardedResume(state: SocketState): void {
   try {
     resume(state);
@@ -47,12 +42,9 @@ function guardedResume(state: SocketState): void {
   }
 }
 
-/// What a deferred delivery resumes with. The pause is a *parse* pause, as in `ws`, so the
-/// queued reads need a home the resume can find: `state.pendingInput`, oldest first.
+/// Drains queued reads oldest first after a parse pause.
 function resume(state: SocketState): void {
-  drainReleased(state, () => {
-    guardedResume(state);
-  });
+  drainReleased(state, guardedResume);
   const queued = state.pendingInput;
   const handle = codecOf(state);
   // Cleared before the next read is fed, so a chunk arriving from that read's own delivery
@@ -63,13 +55,10 @@ function resume(state: SocketState): void {
 
   for (const [index, chunk] of queued.entries()) {
     if (codecOf(state) === null) return;
-    consume(state, handle, chunk, () => {
-      guardedResume(state);
-    });
+    consume(state, handle, chunk, guardedResume);
 
     if (!isDeliveryPaused(state)) continue;
-    // `consume` queued its own read's unread tail, so the reads behind go after that tail:
-    // this order is what keeps the bytes in the order the peer sent them.
+    // Keep bytes in wire order: the unread tail goes before later queued reads.
     state.pendingInput = state.pendingInput.concat(queued.slice(index + 1));
 
     return;

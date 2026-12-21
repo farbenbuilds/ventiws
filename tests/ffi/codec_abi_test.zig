@@ -86,3 +86,16 @@ test "the failure ordinal the FFI reports is the enum's index plus one" {
     try testing.expectEqual(@as(u8, @intCast(@backingInt(events.Failure.invalid_opcode) + 1)), events.failure_ordinal(.invalid_opcode));
     try testing.expectEqual(@as(u8, @intCast(@backingInt(events.Failure.invalid_compressed_data) + 1)), events.failure_ordinal(.invalid_compressed_data));
 }
+
+test "a scalar event packs kind, close code, length, and more into a safe integer" {
+    const value = abi.pack_event(.binary, 1000, 4096, false);
+    const more = abi.pack_event(.binary, 1000, 4096, true);
+    try testing.expect(value >= abi.event_base);
+    try testing.expect(value < abi.more_flag);
+    try testing.expectEqual(abi.more_flag, more - value);
+    try testing.expect(more < @as(f64, 1 << 53));
+    const bits: u64 = @intFromFloat(value - abi.event_base);
+    try testing.expectEqual(@as(u64, 4096), bits & 0xffff_ffff);
+    try testing.expectEqual(@as(u64, 1000), (bits >> 32) & 0xffff);
+    try testing.expectEqual(@as(u64, @backingInt(events.Kind.binary)), bits >> 48);
+}

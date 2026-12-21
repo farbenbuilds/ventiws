@@ -7,12 +7,12 @@
 import type { SocketState } from "../../types/socket";
 import { createError } from "../errors";
 import { CONNECTING } from "../ready-state";
-import type { SocketCallback } from "./argument-kind";
+import { isCallback, type SocketCallback } from "./argument-kind";
 import { reportWithoutClosing } from "./lifecycle";
 import { defer, notOpenError, toPayload } from "./payload";
-import { framePayload, frameResolved, resolveCallback } from "./send-frame";
+import { framePayload, frameResolved } from "./send-frame";
 import { isBlob, sendBlob } from "./send-blob";
-import { sendOptionsFrom } from "./send-options";
+import { isOptionsObject, type SendOptions } from "./send-options";
 
 export function sendData<Data, Options, Callback>(
   state: SocketState,
@@ -41,8 +41,16 @@ function queueSend<Data, Options, Callback>(
   options: Options,
   callback: Callback,
 ): void {
-  const failure = resolveCallback(options, callback);
-  const sendOptions = sendOptionsFrom(options);
+  let failure: SocketCallback | undefined;
+  let sendOptions: SendOptions | undefined;
+
+  if (isCallback(options)) {
+    failure = options;
+  } else {
+    if (callback !== undefined && isCallback(callback)) failure = callback;
+
+    if (isOptionsObject(options)) sendOptions = options;
+  }
 
   if (isBlob(data)) {
     settle(state, pending, failure, () => sendBlob(state, data, sendOptions, failure));
@@ -53,7 +61,9 @@ function queueSend<Data, Options, Callback>(
   // Converted before the queue, not inside it: `ws` throws from `send` for a payload
   // `Buffer.from` refuses even while an earlier read is in flight.
   const payload = toPayload(data);
-  settle(state, pending, failure, () => frameResolved(state, payload, sendOptions, failure));
+  settle(state, pending, failure, () =>
+    frameResolved(state, payload.bytes, payload.binary, sendOptions, failure),
+  );
 }
 
 /// Runs one queued send when the read settles. A synchronous throw here would otherwise

@@ -1,28 +1,27 @@
 import {
-  CODEC_KINDS,
   codecFragmentEnds,
   nextCodecEvent,
   selectCodecEvent,
   selectedCodecEvent,
   takeCodecEvent,
-  type CodecFirst,
-  type CodecKindName,
 } from "../../binding/codec";
 import type { SocketState } from "../../types/socket";
 import { CLOSED } from "../ready-state";
 import { codecOf } from "./codec-handle";
-import { dispatch, isDeferrable } from "./codec-dispatch";
-import { isDeliveryPaused, pauseUntilNextTick } from "./codec-deferral";
+import { dispatch, dispatchKindCode, isDeferrable } from "./codec-dispatch";
+import { isDeliveryPaused, pauseUntilNextTick, type Resume } from "./codec-deferral";
 
-/// Delivers every queued event, control frames first. The synchronous path asks the codec
-/// for each event already retired; the deferred path keeps the select/take window because
-/// it has to pause before the take. `first` is the event a fused feed already produced.
+/// Delivers every queued event, control frames first. The synchronous path takes the event
+/// a fused feed already produced and asks the codec only when it reports more waiting.
 export function deliver(
   state: SocketState,
-  resume: () => void,
-  first: CodecFirst | null = null,
+  resume: Resume,
+  kindCode = -1,
+  payload: Buffer | null = null,
+  ends: readonly number[] | null = null,
+  more = false,
 ): void {
-  drain(state, false, resume, first);
+  drain(state, false, resume, kindCode, payload, ends, more);
 }
 
 /// Delivers the event a pause was waiting for, then goes back to the policy. The policy is
@@ -30,15 +29,18 @@ export function deliver(
 /// ever. One event per tick is what `ws` delivers. `resume` is the caller's own drain
 /// rather than a no-op, because the pause taken by the *next* event is what must come back
 /// for the queue.
-export function drainReleased(state: SocketState, resume: () => void): void {
-  drain(state, true, resume, null);
+export function drainReleased(state: SocketState, resume: Resume): void {
+  drain(state, true, resume, -1, null, null, false);
 }
 
 function drain(
   state: SocketState,
   released: boolean,
-  resume: () => void,
-  first: CodecFirst | null,
+  resume: Resume,
+  firstKind: number,
+  firstPayload: Buffer | null,
+  firstEnds: readonly number[] | null,
+  firstMore: boolean,
 ): void {
   const handle = codecOf(state);
 
@@ -52,24 +54,17 @@ function drain(
     return;
   }
 
-  if (first !== null) {
-    dispatch(
-      state,
-      handle,
-      kindOf(first.kindCode),
-      first.kindCode & 0xffff,
-      first.payload,
-      first.ends,
-    );
+  if (firstPayload !== null) {
+    dispatchKindCode(state, handle, firstKind, firstPayload, firstEnds);
 
-    if (state.readyState === CLOSED) return;
+    if (state.readyState === CLOSED || !firstMore) return;
   }
 
   for (;;) {
     const next = nextCodecEvent(handle, state.binaryType === "fragments");
 
     if (next === null) return;
-    dispatch(state, handle, kindOf(next[0]), next[0] & 0xffff, next[1], next[2] ?? null);
+    dispatchKindCode(state, handle, next[0], next[1], next[2] ?? null);
 
     if (state.readyState === CLOSED) return;
   }
@@ -84,7 +79,7 @@ function drainDeferred(
   state: SocketState,
   handle: bigint,
   released: boolean,
-  resume: () => void,
+  resume: Resume,
 ): void {
   let honoured = released;
 
@@ -109,9 +104,4 @@ function drainDeferred(
 
     if (state.readyState === CLOSED) return;
   }
-}
-
-/// The kind and close code share one native slot: the kind is the high 16 bits.
-function kindOf(kindCode: number): CodecKindName {
-  return CODEC_KINDS[kindCode >>> 16] ?? "rejected";
 }

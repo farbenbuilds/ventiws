@@ -2,20 +2,17 @@
 // call only when a message assembled across reads outgrows the buffer the read could bound.
 
 import type { NativeCodecInto } from "./native";
-import { callNative } from "./errors";
+import { nativeError } from "./errors";
 import { loadAddon } from "./load";
 
-/// The first event a fused feed produced, its payload already copied into the caller's
-/// buffer. One crossing replaces feed-then-select-then-copy on the synchronous path.
-export type CodecFirst = {
-  readonly kindCode: number;
-  readonly payload: Buffer;
-  readonly ends: readonly number[] | null;
-};
+/// A scalar event packs kind, close code, and length into a JavaScript-safe integer; values
+/// at or above `EVENT_BASE` are events, `EVENT_MORE` marks another queued event.
+export const CODEC_EVENT_BASE = 2 ** 51;
+export const CODEC_EVENT_MORE = 2 ** 52;
+export const CODEC_LENGTH_SPACE = 2 ** 32;
 
-/// Folds `bytes` and copies the first event into `out`. Null means the whole input folded
-/// with no event, a positive number is the size the event needs, a negative number is a
-/// feed refusal, and a tuple is `[kindCode, length, ends?]`.
+/// Null folds with no event, positive is the needed size, negative is a refusal, and a
+/// tuple is `[kindCode, length, ends?, more]`.
 export function processCodecInto(
   handle: bigint,
   bytes: Uint8Array,
@@ -24,7 +21,11 @@ export function processCodecInto(
 ): number | NativeCodecInto | null {
   const addon = loadAddon();
 
-  return callNative(() => addon.codecProcessInto(handle, bytes, wantEnds ? 1 : 0, out));
+  try {
+    return addon.codecProcessInto(handle, bytes, wantEnds ? 1 : 0, out);
+  } catch (error) {
+    throw nativeError(error instanceof Error ? error : String(error));
+  }
 }
 
 /// Copies the selected event into `out` after `processCodecInto` reported it too small.
@@ -35,5 +36,9 @@ export function materializeCodec(
 ): number | NativeCodecInto | null {
   const addon = loadAddon();
 
-  return callNative(() => addon.codecMaterialize(handle, wantEnds ? 1 : 0, out));
+  try {
+    return addon.codecMaterialize(handle, wantEnds ? 1 : 0, out);
+  } catch (error) {
+    throw nativeError(error instanceof Error ? error : String(error));
+  }
 }

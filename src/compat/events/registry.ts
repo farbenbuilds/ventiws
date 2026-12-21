@@ -78,8 +78,8 @@ export function eventNames<E extends EventMap>(registry: Registry<E>): EventName
 }
 
 /// Dispatches with the emitter as `this`, which is the contract the vendored `@types/ws`
-/// listeners declare. `args` is the one array the caller built, rather than a second rest
-/// spread: the message path runs this per frame and two arrays per event is one too many.
+/// listeners declare. The message hot path in `codec-dispatch.ts` calls listeners directly
+/// with two arguments, so this generic path stays for the remaining events.
 export function dispatchWith<E extends EventMap, K extends EventName<E>>(
   registry: Registry<E>,
   target: DispatchTarget<E>,

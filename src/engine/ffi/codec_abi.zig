@@ -50,6 +50,26 @@ pub fn feed_refusal(outcome: Outcome) Count {
     return -@as(Count, @backingInt(outcome));
 }
 
+/// Scalar fused-result encoding keeps the hot feed path to one Number crossing. Values
+/// below `event_base` are a needed payload size or a negative refusal; events set
+/// `event_base` and add `kind_code << 32 | length`, with `more_flag` marking queued events.
+pub const event_base: f64 = 1 << 51;
+pub const more_flag: f64 = 1 << 52;
+pub const length_limit: u64 = 0xffff_ffff;
+
+comptime {
+    std.debug.assert(capacities.max_message_bytes <= length_limit);
+    const max_kind_code: u64 = (@as(u64, state.max_ordinal) << 16) | 0xffff;
+    const max_bits: u64 = (max_kind_code << 32) | length_limit;
+    std.debug.assert(max_bits < 1 << 51);
+}
+
+pub fn pack_event(kind: state.Kind, code: u16, length: usize, more: bool) f64 {
+    const kind_code: u64 = (@as(u64, @backingInt(kind)) << 16) | code;
+    const bits: u64 = (kind_code << 32) | @as(u64, @intCast(length));
+    return event_base + @as(f64, @floatFromInt(bits)) + if (more) more_flag else 0;
+}
+
 /// An `encode` refusal, on the same convention as `feed_refusal`.
 pub fn encode_refusal(failure: EncodeFailure) Count {
     return -@as(Count, @backingInt(failure));

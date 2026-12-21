@@ -33,7 +33,13 @@ import type { NativeCodecEvent, NativeCodecNext } from "./native";
 import { callNative } from "./errors";
 import { loadAddon } from "./load";
 
-export { materializeCodec, processCodecInto, type CodecFirst } from "./codec-process";
+export {
+  CODEC_EVENT_BASE,
+  CODEC_EVENT_MORE,
+  CODEC_LENGTH_SPACE,
+  materializeCodec,
+  processCodecInto,
+} from "./codec-process";
 
 /// One decoded frame, copied out of the codec. The `payload` of a `close` event is the
 /// reason alone: the two code bytes are not repeated, because a caller that got them
