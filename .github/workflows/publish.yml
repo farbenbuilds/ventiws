@@ -92,7 +92,7 @@ jobs:
         run: pnpm exec vitest run --no-file-parallelism tests/binding/addon.test.ts tests/binding/codec
 
       - name: Upload the platform package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: bindings-${{ matrix.name }}
           path: npm/ventiws
@@ -147,7 +147,7 @@ jobs:
         run: pnpm exec vitest run --no-file-parallelism tests/binding/addon.test.ts tests/binding/codec
 
       - name: Upload the platform package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: bindings-linux-x64-musl
           path: npm/ventiws
@@ -246,7 +246,7 @@ jobs:
         # `always()` because a failed publish is exactly when someone wants to see what was
         # about to go out.
         if: ${{ always() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: npm-tarballs
           path: pnpm-pack
