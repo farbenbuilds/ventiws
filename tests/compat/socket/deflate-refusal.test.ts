@@ -80,14 +80,6 @@ test(
 
 test.each([
   ["no configuration can satisfy the offer", "permessage-deflate; client_max_window_bits=1"],
-  [
-    "a server window this build cannot emit",
-    "permessage-deflate; server_max_window_bits=8, permessage-deflate; server_max_window_bits=10",
-  ],
-  [
-    "a server window this compressor cannot produce",
-    "permessage-deflate; server_max_window_bits=10",
-  ],
   ["a malformed header", "permessage-deflate; p=(1)"],
 ])(
   "an offer with %s is answered with 400",
@@ -102,6 +94,44 @@ test.each([
       );
 
       expect(result.status).toBe(400);
+    } finally {
+      await harness.close();
+    }
+  },
+);
+
+test.each([
+  [
+    "a server window of 8 takes the first offer",
+    "permessage-deflate; server_max_window_bits=8, permessage-deflate; server_max_window_bits=10",
+    "server_max_window_bits=8",
+  ],
+  [
+    "a server window of 9",
+    "permessage-deflate; server_max_window_bits=9",
+    "server_max_window_bits=9",
+  ],
+  [
+    "a server window of 10",
+    "permessage-deflate; server_max_window_bits=10",
+    "server_max_window_bits=10",
+  ],
+])(
+  "an offer with %s is answered with 101",
+  { timeout: TEST_TIMEOUT_MS },
+  async (_name, extension, expected) => {
+    const harness = await upgradeHarness(deflateServer());
+
+    try {
+      const result = await rawUpgrade(
+        harness.port,
+        request("/", { ...UPGRADE_HEADERS, "Sec-WebSocket-Extensions": extension }),
+      );
+
+      expect(result.status).toBe(101);
+      expect(result.response.toLowerCase()).toContain(
+        `sec-websocket-extensions: permessage-deflate; server_no_context_takeover; client_no_context_takeover; ${expected}`,
+      );
     } finally {
       await harness.close();
     }

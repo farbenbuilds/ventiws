@@ -2,7 +2,7 @@
 //! is kept apart from consuming its bytes so each raises the error that actually happened.
 
 const std = @import("std");
-const zslay = @import("zslay");
+const zslay = @import("tachyon").zslay;
 const close_payload = @import("close_payload.zig");
 const events = @import("events.zig");
 const utf8 = @import("utf8.zig");
@@ -21,7 +21,7 @@ pub const Finished = union(enum) {
 /// Decides what a completed frame meant and releases the parser.
 pub fn finish(comptime State: type, peer: *State) anyerror!Finished {
     const decoded = peer.conn.decoded_header orelse return error.ProtocolError;
-    const opcode: zslay.Opcode = @enumFromInt(decoded.header.opcode);
+    const opcode: zslay.Opcode = @fromBackingInt(@intCast(decoded.header.opcode));
 
     if (opcode.is_control()) return .{ .event = try finish_control(State, peer, opcode, decoded.payload_len) };
     // A frame with no payload never reached `consume`, so the opcode is recorded here too:
@@ -32,7 +32,7 @@ pub fn finish(comptime State: type, peer: *State) anyerror!Finished {
         // for them can slice what was copied. Past the bound this is a policy failure and not
         // a protocol error: RFC 6455 does not forbid splitting a message further.
         peer.note_fragment() catch return error.TooManyFragments;
-        peer.conn.complete_frame();
+        try peer.conn.complete_frame();
         return .fragment;
     }
     // The final frame is a piece too, which `ws` counts; the check above only saw interiors.
@@ -52,7 +52,7 @@ pub fn finish(comptime State: type, peer: *State) anyerror!Finished {
     peer.message.clear();
     peer.message_opcode = null;
     peer.utf8_state = .{};
-    peer.conn.complete_frame();
+    try peer.conn.complete_frame();
     return .{ .event = .{ .kind = if (message_opcode == .text) .text else .binary, .payload = payload } };
 }
 
@@ -76,7 +76,7 @@ fn finish_control(comptime State: type, peer: *State, opcode: zslay.Opcode, payl
     const payload = peer.control[0..@intCast(payload_len)];
     if (opcode == .close) try validate_close(payload, peer.validate_utf8);
     const kind: Kind = if (opcode == .ping) .ping else if (opcode == .pong) .pong else .close;
-    peer.conn.complete_frame();
+    try peer.conn.complete_frame();
     return .{
         .kind = kind,
         // Only a close payload splits into code and reason; a ping or pong carries its bytes whole.

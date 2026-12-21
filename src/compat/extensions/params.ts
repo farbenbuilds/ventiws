@@ -1,7 +1,5 @@
 /// What a peer's `permessage-deflate` parameters said, once read. Every refusal here is
-/// `ws`'s, with the one substitution `deflate.zig` names: a window below 15 is refused
-/// rather than accepted, because the compressor is one-shot libdeflate and always emits a
-/// full window.
+/// `ws`'s; Tachyon's codec supports every legal 8..15-bit window.
 
 export const WINDOW_BITS = 15;
 

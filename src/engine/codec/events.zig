@@ -2,7 +2,7 @@
 //! frame into three actions -- answer a ping, note a close, hand a message over -- and the
 //! codec needs the same three plus a few the transport does not care about.
 
-const zslay = @import("zslay");
+const zslay = @import("tachyon").zslay;
 
 /// RFC 6455 section 5.5 lets a peer interleave a control frame between the fragments of
 /// one message, which is why the three control opcodes are separate kinds. The ordinals
@@ -70,11 +70,11 @@ pub fn close_code_for(failure: Failure) u16 {
 /// The ordinal the FFI reports a failure as, so the boundary need not restate this enum's
 /// order and drift from it. Zero is never produced: a caller must be able to say "no failure".
 pub fn failure_ordinal(failure: Failure) u8 {
-    return @intFromEnum(failure) + 1;
+    return @backingInt(failure) + 1;
 }
 
 /// The highest `Kind` ordinal, which is what the boundary checks against; keep it last.
-pub const max_ordinal: u8 = @intFromEnum(Kind.continuation);
+pub const max_ordinal: u8 = @backingInt(Kind.continuation);
 
 pub fn is_control(opcode: zslay.Opcode) bool {
     return opcode.is_control();
@@ -86,7 +86,7 @@ pub fn is_control(opcode: zslay.Opcode) bool {
 /// declared one at a call.
 pub fn classify(err: anyerror) Failure {
     return switch (err) {
-        error.PayloadTooLarge => .unsupported_message_length,
+        error.PayloadTooLarge, error.TooLarge => .unsupported_message_length,
         error.InvalidUtf8 => .invalid_utf8,
         error.InvalidOpcode => .invalid_opcode,
         error.TooManyFragments => .too_many_buffered_parts,

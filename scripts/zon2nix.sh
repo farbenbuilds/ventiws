@@ -40,7 +40,14 @@ for zone in "${zones[@]}"; do
     fi
   done
 
-  if ! zon2nix --16 "--nix=$zone.nix" "--json=$zone.json" "--txt=$zone.txt" "$zone"; then
+  # Git hooks export GIT_* pointing at the linked worktree; nix-prefetch-git
+  # re-initializes whatever GIT_DIR names, so strip those variables here.
+  clean_env=()
+  for name in ${!GIT_@}; do
+    clean_env+=("-u" "$name")
+  done
+
+  if ! env "${clean_env[@]}" zon2nix --17 "--nix=$zone.nix" "--json=$zone.json" "--txt=$zone.txt" "$zone"; then
     echo "zon2nix: failed to regenerate outputs for $zone" >&2
     status=1
     continue

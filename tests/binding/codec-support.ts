@@ -31,6 +31,8 @@ export function defaultOptions(overrides: Partial<CodecOptions> = {}): CodecOpti
     maxFragments: DEFAULT_MAX_FRAGMENTS,
     validateUtf8: true,
     permessageDeflate: false,
+    deflateWindowBits: 15,
+    inflateWindowBits: 15,
     ...overrides,
   };
 }

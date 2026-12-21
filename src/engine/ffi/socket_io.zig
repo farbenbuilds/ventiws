@@ -22,13 +22,13 @@ pub fn send_socket(
 ) !Status {
     const target = instance.lookup(env, server) orelse return error.UnknownServer;
     const handle = instance.resolve_connection(target, connection) orelse {
-        return @intFromEnum(status.Status.invalid_handle);
+        return @backingInt(status.Status.invalid_handle);
     };
     if (data.len > target.config.limits.max_frame_bytes) {
-        return @intFromEnum(status.Status.payload_too_large);
+        return @backingInt(status.Status.payload_too_large);
     }
     const kind: payload.Kind = if (binary) .binary else .text;
-    return @intFromEnum(target.sockets.send(handle.index, handle.generation, kind, data));
+    return @backingInt(target.sockets.send(handle.index, handle.generation, kind, data));
 }
 
 /// Validates a close code and reason, stages the close frame, and enters `closing`.
@@ -41,25 +41,29 @@ pub fn close_socket(
 ) !Status {
     const target = instance.lookup(env, server) orelse return error.UnknownServer;
     const handle = instance.resolve_connection(target, connection) orelse {
-        return @intFromEnum(status.Status.invalid_handle);
+        return @backingInt(status.Status.invalid_handle);
     };
-    return @intFromEnum(target.sockets.close(handle.index, handle.generation, code, reason));
+    const result = target.sockets.close(handle.index, handle.generation, code, reason);
+    if (result == .ok) {
+        if (target.connection_at(handle.index)) |conn| conn.send_close(target.io.io(), handle.generation, code, reason) catch {};
+    }
+    return @backingInt(result);
 }
 
 pub fn pause_socket(env: napi.Env, server: u40, connection: u64) !Status {
     const target = instance.lookup(env, server) orelse return error.UnknownServer;
     const handle = instance.resolve_connection(target, connection) orelse {
-        return @intFromEnum(status.Status.invalid_handle);
+        return @backingInt(status.Status.invalid_handle);
     };
-    return @intFromEnum(target.sockets.pause_dispatch(handle.index, handle.generation));
+    return @backingInt(target.sockets.pause_dispatch(handle.index, handle.generation));
 }
 
 pub fn resume_socket(env: napi.Env, server: u40, connection: u64) !Status {
     const target = instance.lookup(env, server) orelse return error.UnknownServer;
     const handle = instance.resolve_connection(target, connection) orelse {
-        return @intFromEnum(status.Status.invalid_handle);
+        return @backingInt(status.Status.invalid_handle);
     };
-    return @intFromEnum(target.sockets.resume_dispatch(handle.index, handle.generation));
+    return @backingInt(target.sockets.resume_dispatch(handle.index, handle.generation));
 }
 
 /// Bytes staged and not yet drained. A stale handle reads zero, matching `ws`, where

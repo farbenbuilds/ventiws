@@ -1,5 +1,5 @@
 // RFC 7692 negotiation in both directions, as tables. A server reads offers, a
-// client reads answers, and a window this build cannot honour is a refusal.
+// client reads answers, and a negotiated window is echoed.
 
 import { expect, test } from "vitest";
 import { acceptAsClient, acceptAsServer } from "../../../src/compat/extensions/deflate";
@@ -50,14 +50,22 @@ function clientOutcome(header: string, options: Options = DEFAULTS): Outcome {
 const OPTION = (bits: number | undefined): Options =>
   normalizePerMessageDeflate({ serverMaxWindowBits: bits }, true);
 
+function withWindow(bits: number): string {
+  return `${NEGOTIATED}; server_max_window_bits=${bits}`;
+}
+
 test.each([
-  ["the default offer", "permessage-deflate; client_max_window_bits"],
-  ["a bare offer", "permessage-deflate"],
-  ["a client window below 15", "permessage-deflate; client_max_window_bits=10"],
-  ["a server window of 15", "permessage-deflate; server_max_window_bits=15"],
-  ["the second configuration", "permessage-deflate; server_max_window_bits=10, permessage-deflate"],
-])("%s is accepted", (_name, header) => {
-  expect(serverHeader(header)).toBe(NEGOTIATED);
+  ["the default offer", "permessage-deflate; client_max_window_bits", NEGOTIATED],
+  ["a bare offer", "permessage-deflate", NEGOTIATED],
+  ["a client window below 15", "permessage-deflate; client_max_window_bits=10", NEGOTIATED],
+  ["a server window of 15", "permessage-deflate; server_max_window_bits=15", withWindow(15)],
+  [
+    "the second configuration",
+    "permessage-deflate; server_max_window_bits=10, permessage-deflate",
+    withWindow(10),
+  ],
+])("%s is accepted", (_name, header, expected) => {
+  expect(serverHeader(header)).toBe(expected);
 });
 
 test("the extension off accepts nothing", () => {
@@ -65,14 +73,24 @@ test("the extension off accepts nothing", () => {
   expect(clientOutcome("permessage-deflate", false)).toBe("none");
 });
 
-test.each([8, 9, 10, 11, 12, 13, 14])("a server window option of %i is declined", (bits) => {
-  // The compressor emits 15 at every level, so a below-15 option can only be answered
-  // with a lie; declining is the documented divergence.
-  expect(serverOutcome("permessage-deflate", OPTION(bits))).toBe("refusal");
+test.each([8, 9, 10, 11, 12, 13, 14])("a server window option of %i is echoed", (bits) => {
+  expect(serverHeader("permessage-deflate", OPTION(bits))).toBe(withWindow(bits));
 });
 
-test.each([undefined, 15])("a server window option of %s still negotiates", (bits) => {
-  expect(serverHeader("permessage-deflate", OPTION(bits))).toBe(NEGOTIATED);
+test("an absent server window option still negotiates", () => {
+  expect(serverHeader("permessage-deflate", OPTION(undefined))).toBe(NEGOTIATED);
+});
+
+test("a server window option of 15 is echoed", () => {
+  expect(serverHeader("permessage-deflate", OPTION(15))).toBe(withWindow(15));
+});
+
+test.each([9, 10, 15])("a server answer with client_max_window_bits=%i is accepted", (bits) => {
+  expect(
+    clientOutcome(
+      `permessage-deflate; server_no_context_takeover; client_no_context_takeover; client_max_window_bits=${bits}`,
+    ),
+  ).toBe("accepted");
 });
 
 test.each([
@@ -92,5 +110,5 @@ test.each([
 
 test("a client offer always names both no-context-takeover parameters", () => {
   expect(offer(DEFAULTS)).toBe(NEGOTIATED);
-  expect(offer(normalizePerMessageDeflate({ serverMaxWindowBits: 10 }, true))).toBe(NEGOTIATED);
+  expect(offer(normalizePerMessageDeflate({ serverMaxWindowBits: 10 }, true))).toBe(withWindow(10));
 });

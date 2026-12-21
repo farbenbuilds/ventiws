@@ -91,7 +91,7 @@ test(
 
 /// `closeTimeout: 0` is `setTimeout(fn, 0)` in `ws`, not "no deadline".
 test(
-  "an unsupported engine-route close reports once and leaves the socket OPEN",
+  "an engine-route close frames once and enters CLOSING",
   { timeout: TEST_TIMEOUT_MS },
   async () => {
     const { server, client, socket } = await attached();
@@ -101,10 +101,9 @@ test(
       socket.on("error", (error) => errors.push(error));
       socket.close(1000, "done");
       socket.close(1000, "done");
-      expect(errors).toHaveLength(1);
-      expect(errors[0]).toMatchObject({ code: "ERR_POLICY_VIOLATION" });
-      expect(socket.readyState).toBe(WebSocket.OPEN);
-      expect(closeFrameWritten(socket)).toBe(false);
+      expect(errors).toHaveLength(0);
+      expect(socket.readyState).toBe(WebSocket.CLOSING);
+      expect(closeFrameWritten(socket)).toBe(true);
     } finally {
       terminateClient(client);
       await server.dispose();

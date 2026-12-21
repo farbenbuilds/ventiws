@@ -2,7 +2,7 @@
 // anti-slop rules, the pinned fork, and the local rules that ban OOP, enums, and emoji.
 // Each is checked where it is declared, because a rule nobody enabled is a rule nobody has.
 
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 
 import { RuleTester } from "oxlint/plugins-dev";
 import { describe, expect, it, test } from "vitest";
@@ -42,15 +42,14 @@ test("every anti-slop rule is enforced at error and registered under its own nam
   expect(dependencies["@oxlint/plugins"]).toBe(dependencies.oxlint.replace(/^[^0-9]*/, ""));
 });
 
-test("the napi-zig fork is pinned by tag and commit and documented", () => {
-  expect(readFileSync("build.zig.zon", "utf8")).toContain(
-    "github.com/farbenbuilds/napi-zig?ref=v0.3.1-ventiws.1#",
-  );
-  expect(existsSync("docs/forks.md")).toBe(true);
-  const policy = readFileSync("docs/forks.md", "utf8");
-  expect(policy).toContain("yuku-toolchain/napi-zig");
-  expect(policy).toContain("options.optimize");
-  expect(policy).toContain("v0.3.1-ventiws.1");
+test("napi-zig is pinned upstream and the engine is tachyon", () => {
+  const zon = readFileSync("build.zig.zon", "utf8");
+
+  expect(zon).toContain("github.com/yuku-toolchain/napi-zig");
+  expect(zon).toContain("github.com/farbenbuilds/tachyon");
+  expect(zon).not.toContain("uWebZockets");
+  expect(zon).not.toMatch(/\.zslay\s*=/);
+  expect(zon).not.toMatch(/\.libdeflate\s*=/);
 });
 
 RuleTester.describe = describe;

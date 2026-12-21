@@ -69,7 +69,7 @@ test("every published platform is built on a native runner in the release workfl
   expect(shards.length).toBeGreaterThan(0);
 
   // Family alone is not the claim: `ubuntu-24.04` is x64 and `ubuntu-24.04-arm` arm64,
-  // and a cross-compiled addon links a foreign BoringSSL that misbehaves later.
+  // and a cross-compiled addon can link a foreign library that misbehaves later.
   for (const shard of shards) expect(shard.os).toBe(native.get(shard.platform));
 });
 

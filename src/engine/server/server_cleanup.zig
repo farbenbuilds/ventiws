@@ -21,11 +21,16 @@ pub fn remove(target: *instance.Instance) void {
 
 fn on_env_cleanup(raw: ?*anyopaque) callconv(.c) void {
     const target: *instance.Instance = @ptrCast(@alignCast(raw orelse return));
-    // Stop the channel before joining: the thread can no longer queue into a dying environment.
+    // Stop the channel before joining: threads can no longer queue into a dying environment.
     target.channel.stop();
     switch (target.state.load(.acquire)) {
-        .listening => target.cluster.request_shutdown(),
-        .created, .closing, .closed => {},
+        .listening => {
+            _ = target.state.cmpxchgStrong(.listening, .closing, .acq_rel, .acquire);
+        },
+        .created => {
+            _ = target.state.cmpxchgStrong(.created, .closed, .acq_rel, .acquire);
+        },
+        .closing, .closed => {},
     }
     if (target.runner) |runner| {
         runner.join();
@@ -33,14 +38,18 @@ fn on_env_cleanup(raw: ?*anyopaque) callconv(.c) void {
     }
     destroy(target);
 }
+
 /// Every teardown path funnels through here, so a new resource cannot be missed in one of
-/// them. The slot is retired first, not last: a comptime trampoline resolves its instance
+/// them. The slot is retired first, not last: a connection callback resolves its instance
 /// through the table, and `retire` is the release store that makes the join safe.
 pub fn destroy(target: *instance.Instance) void {
     instance.servers.retire(target.handle);
     target.channel.close();
-    target.cluster.deinit();
-    // The cluster only borrows the `Io`; the instance owns it, so this releases the urandom file.
+    target.free_connections();
+    if (target.listener) |*listener| {
+        listener.deinit(target.io.io());
+        target.listener = null;
+    }
     target.io.deinit();
     std.heap.smp_allocator.destroy(target);
 }

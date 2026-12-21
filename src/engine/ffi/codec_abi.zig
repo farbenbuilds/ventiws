@@ -33,7 +33,7 @@ pub const EncodeFailure = enum(u8) {
 /// The ordinal-to-event-kind mapping, so a JavaScript ordinal that is not a kind is a typed refusal.
 pub fn event_kind(ordinal: Arg) ?state.Kind {
     if (ordinal > state.max_ordinal) return null;
-    return @enumFromInt(@as(u8, @intCast(ordinal)));
+    return @fromBackingInt(@intCast(@as(u8, @intCast(ordinal))));
 }
 
 /// The codec's failure vocabulary onto the boundary's, offset by one so zero means "no failure".
@@ -47,10 +47,10 @@ pub fn encode_failure(failure: state.Failure) EncodeFailure {
 
 /// A `feed` refusal as the negated ordinal; a non-negative return is a byte count.
 pub fn feed_refusal(outcome: Outcome) Count {
-    return -@as(Count, @intFromEnum(outcome));
+    return -@as(Count, @backingInt(outcome));
 }
 
 /// An `encode` refusal, on the same convention as `feed_refusal`.
 pub fn encode_refusal(failure: EncodeFailure) Count {
-    return -@as(Count, @intFromEnum(failure));
+    return -@as(Count, @backingInt(failure));
 }

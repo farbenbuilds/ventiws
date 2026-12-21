@@ -19,9 +19,6 @@ export function closeFailure(status: EngineStatus): Error {
     case "protocol-error":
       return statusError(status);
     case "policy-violation":
-      return createError(
-        "ERR_POLICY_VIOLATION",
-        "ventiws: app-initiated close is not implemented on the engine route",
-      );
+      return createError("ERR_POLICY_VIOLATION", "ventiws: the engine rejected the close");
   }
 }

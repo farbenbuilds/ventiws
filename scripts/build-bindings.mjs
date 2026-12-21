@@ -4,7 +4,7 @@
 // The napi-zig CLI's own `build --release` cross-compiles every platform in
 // `.npm.platforms` in one go. That cannot be used for a release here: Zig ships no
 // Apple SDK, so the darwin targets fail to link on a Linux runner, and one runner
-// would build five copies of BoringSSL and lsquic to get there. This drives `zig build`
+// would build five copies of the engine to get there. This drives `zig build`
 // with `-Dnpm-platform` instead, so a release job builds the platforms its own runner
 // can and `publish.yml` publishes the union of the shards.
 //

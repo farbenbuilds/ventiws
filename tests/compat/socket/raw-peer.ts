@@ -1,24 +1,17 @@
-// A raw WebSocket peer, for the assertions a `ws` peer cannot make.
-//
-// Its own module because `ws` decompresses transparently and masks deliberately, so a
-// round trip through it cannot show whether RSV1 was set, what a header said, or which
-// close code a peer earned. Everything here reads the bytes.
-//
-// The client half of this peer is the minimum needed to open a connection: a socket, a
-// request with the extension offered, and enough of a frame reader to take one frame
-// apart. Sending a frame is in here too, because the RSV1 cases have to put a bit where
-// `ws` will not.
+// A raw WebSocket peer, for the assertions a `ws` peer cannot make: it reads bytes
+// rather than letting `ws` decompress or mask them, and can put RSV1 where `ws` will not.
 
 import { connect, type Socket } from "node:net";
-import { deflateRawSync, inflateRawSync } from "node:zlib";
+import { constants, deflateRawSync, inflateRawSync } from "node:zlib";
 import { TEST_TIMEOUT_MS } from "../../binding/support";
 import { read } from "./raw-reader";
 import { request, UPGRADE_HEADERS } from "../server/upgrade-support";
 
-/// One server-to-client frame, taken apart.
-///
-/// `inflated` is the payload after RFC 7692's inflate, and is the payload itself when
-/// RSV1 was clear, so a test can assert on the message without branching on the flag.
+/// The four trailing octets RFC 7692 section 7.2.1 restores before inflating.
+const DEFLATE_TAIL = Buffer.from([0x00, 0x00, 0xff, 0xff]);
+
+/// One server-to-client frame, taken apart. `inflated` is the RFC 7692 payload, or the
+/// payload itself when RSV1 was clear.
 export type ServerFrame = {
   readonly rsv1: boolean;
   readonly opcode: number;
@@ -55,8 +48,7 @@ function statusOf(head: string): number {
   return match === null ? 0 : Number(match[1]);
 }
 
-/// Lowercased, so a test can name a header the way the protocol does without caring
-/// which casing the server chose.
+/// Lowercased so a test can name a header without caring which casing the server chose.
 function headerMap(head: string) {
   const out: Record<string, string> = {};
 
@@ -97,12 +89,8 @@ function readResponseHead(socket: Socket): Promise<string> {
   });
 }
 
-/// Reads one frame from the server.
-///
-/// A server does not mask, so the length is a two-, eight- or ten-byte field and there
-/// is no masking key to skip. The mask bit is not checked either: a server that masked
-/// would be a protocol error, and a test asserting on RSV1 does not need to prove the
-/// peer is well behaved.
+/// Reads one unmasked server frame; the mask bit is intentionally not checked because a
+/// test asserting on RSV1 does not need to prove the server is well behaved.
 export async function readFrame(socket: Socket): Promise<ServerFrame> {
   const head = await read(socket, 2);
   const first = head.readUInt8(0);
@@ -119,14 +107,20 @@ export async function readFrame(socket: Socket): Promise<ServerFrame> {
 
   const payload = length === 0 ? Buffer.alloc(0) : await read(socket, length);
 
-  return { rsv1, opcode, payload, inflated: rsv1 ? inflateRawSync(payload) : payload };
+  return {
+    rsv1,
+    opcode,
+    payload,
+    inflated: rsv1
+      ? inflateRawSync(Buffer.concat([payload, DEFLATE_TAIL]), {
+          finishFlush: constants.Z_SYNC_FLUSH,
+        })
+      : payload,
+  };
 }
 
-/// A masked client frame, because RFC 6455 section 5.1 requires one and a server closes
-/// 1002 on an unmasked frame from a client.
-///
-/// The masking key is four zero bytes, which makes the payload the same bytes on the
-/// wire, so a test can read what the frame carried rather than what it meant.
+/// A masked client frame: RFC 6455 section 5.1 requires one, and a zero key keeps the
+/// payload readable on the wire.
 export function maskedFrame(opcode: number, payload: Buffer, rsv1 = false): Buffer {
   const mask = Buffer.alloc(4);
   const masked = Buffer.from(payload);

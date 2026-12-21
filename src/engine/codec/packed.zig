@@ -7,7 +7,7 @@ pub const State = enum(u8) { free, active };
 /// `generation << 8 | state`, so a reader checks the lifecycle without shifting; the generation
 /// has 56 bits and wraps after 2^56 acquisitions on one slot.
 pub fn pack(lifecycle: State, generation: u32) u64 {
-    return (@as(u64, generation) << 8) | @intFromEnum(lifecycle);
+    return (@as(u64, generation) << 8) | @backingInt(lifecycle);
 }
 
 /// The state comes from the low byte and an unrecognised byte is `unreachable`: `pack` is the only writer.

@@ -34,7 +34,7 @@ pub fn event_ring(
         };
 
         /// Kept off the producer/consumer counters' cache lines.
-        slots: [capacity]Slot align(std.atomic.cache_line) = [_]Slot{.{}} ** capacity,
+        slots: [capacity]Slot align(std.atomic.cache_line) = @splat(.{}),
         /// Producer-owned sequence counter.
         reserved: std.atomic.Value(u64) = .init(0),
         /// Events that could not be queued or dispatched.

@@ -78,7 +78,7 @@ export function closeConnection(
   }
 
   if (status === "policy-violation") {
-    // The engine route cannot frame an app-initiated close yet; undo the latch and report.
+    // The engine refused the close without closing the connection; undo the latch and report.
     state.readyState = OPEN;
     reportWithoutClosing(state, closeFailure(status));
 

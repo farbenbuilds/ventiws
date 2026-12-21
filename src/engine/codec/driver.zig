@@ -4,7 +4,7 @@
 //! machine in its own right and the codec is the state it advances. Every iteration makes
 //! progress or returns, which is what keeps a full queue or a refused frame from spinning.
 
-const zslay = @import("zslay");
+const zslay = @import("tachyon").zslay;
 const events = @import("events.zig");
 const header = @import("header.zig");
 const result = @import("feed_result.zig");
@@ -91,7 +91,9 @@ fn inspect_header(comptime Codec: type, peer: *Codec) void {
     if (peer.failure != null) return;
     if (conn.header_bytes_read < conn.header_bytes_needed) return;
     const declared = header.declared_length(conn.header_buf[0..conn.header_bytes_needed]) orelse return;
+    // zslay rejects a one-byte close payload during header decode, before the application sees it.
     if (declared > header.max_safe_frame_len) peer.failure = .unsupported_data_payload_length;
+    if (declared == 1 and conn.header_buf[0] & 0x0f == 0x08) peer.failure = .invalid_control_payload_length;
 }
 
 /// Whether the frame being read has somewhere to go, checked before the payload is copied
@@ -99,7 +101,7 @@ fn inspect_header(comptime Codec: type, peer: *Codec) void {
 /// copies in and then finds the queue full has already overwritten a queued payload.
 fn room(comptime Codec: type, peer: *const Codec) bool {
     const decoded = peer.rx.conn.decoded_header orelse return false;
-    const opcode: zslay.Opcode = @enumFromInt(decoded.header.opcode);
+    const opcode: zslay.Opcode = @fromBackingInt(@intCast(decoded.header.opcode));
     if (opcode.is_control()) return peer.events.has_control_room();
     // A continuation extends a message already being reassembled, so it does not need the
     // message slot until the frame that finishes it.

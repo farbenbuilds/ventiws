@@ -15,7 +15,7 @@ pub fn codec_failure_code(env: napi.Env, handle: u64) !abi.Count {
 pub fn codec_failure(env: napi.Env, handle: u64) !abi.Count {
     const peer = handles.resolve(env.handle, handle) orelse return 0;
     const failure = peer.pending_failure() orelse return 0;
-    return @intFromEnum(failure) + 1;
+    return @backingInt(failure) + 1;
 }
 
 /// The role a codec was created for, so a caller can assert the masking discipline

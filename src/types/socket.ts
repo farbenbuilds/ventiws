@@ -73,6 +73,9 @@ export type SocketState = EmitterState<SocketEventMap> & {
   maxBufferedChunks: number;
   /// Whether RFC 7692 was negotiated; only it may set RSV1.
   compressible: boolean;
+  /// Negotiated RFC 7692 window bits for this side's compressor and decompressor.
+  deflateWindowBits: number;
+  inflateWindowBits: number;
   /// `ws` defaults it to 1024 and spells "no threshold" as 0.
   threshold: number;
   autoPong: boolean;

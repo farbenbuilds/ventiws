@@ -87,6 +87,8 @@ export const socketState: SocketState = {
   maxFragments: 16 * 1024,
   cancelHandshake: null,
   compressible: false,
+  deflateWindowBits: 15,
+  inflateWindowBits: 15,
   threshold: 0,
   closeFrameReceived: false,
   errorEmitted: false,

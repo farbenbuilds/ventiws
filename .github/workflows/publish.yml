@@ -35,9 +35,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # One runner per published platform, native for that platform. The engine builds
-          # its vendored BoringSSL and lsquic for the host, so a cross build links a foreign
-          # library and misbehaves later, which no green pipeline catches.
+          # One runner per published platform, native for that platform. The Tachyon engine is
+          # compiled for the host, so a cross build can link a foreign library and misbehave
+          # later, which no green pipeline catches.
           - name: linux-x64-gnu
             os: ubuntu-24.04
             platform: linux-x64-gnu
@@ -67,7 +67,7 @@ jobs:
 
       - uses: mlugg/setup-zig@v2
         with:
-          version: 0.16.0
+          version: 0.17.1
           use-cache: false
 
       - name: Restore Zig caches
@@ -76,9 +76,9 @@ jobs:
           path: |
             .zig-cache
             zig-pkg
-          key: zig-0.16.0-${{ runner.os }}-${{ matrix.platform }}-${{ github.repository }}-${{ hashFiles('build.zig', 'build.zig.zon', 'src/builds/**') }}
+          key: zig-0.17.1-${{ runner.os }}-${{ matrix.platform }}-${{ github.repository }}-${{ hashFiles('build.zig', 'build.zig.zon', 'src/builds/**') }}
           restore-keys: |
-            zig-0.16.0-${{ runner.os }}-${{ matrix.platform }}-${{ github.repository }}-
+            zig-0.17.1-${{ runner.os }}-${{ matrix.platform }}-${{ github.repository }}-
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -116,9 +116,9 @@ jobs:
       - name: Install Zig
         run: |
           apk add --no-cache curl xz
-          curl -fsSL https://ziglang.org/download/0.16.0/zig-x86_64-linux-0.16.0.tar.xz \
+          curl -fsSL https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz \
             | tar -xJ -C /opt
-          echo "/opt/zig-x86_64-linux-0.16.0" >> "$GITHUB_PATH"
+          echo "/opt/zig-x86_64-linux-0.17.1" >> "$GITHUB_PATH"
 
       - name: Enable pnpm
         run: |
@@ -131,9 +131,9 @@ jobs:
           path: |
             .zig-cache
             zig-pkg
-          key: zig-0.16.0-linux-x64-musl-${{ github.repository }}-${{ hashFiles('build.zig', 'build.zig.zon', 'src/builds/**') }}
+          key: zig-0.17.1-linux-x64-musl-${{ github.repository }}-${{ hashFiles('build.zig', 'build.zig.zon', 'src/builds/**') }}
           restore-keys: |
-            zig-0.16.0-linux-x64-musl-${{ github.repository }}-
+            zig-0.17.1-linux-x64-musl-${{ github.repository }}-
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile

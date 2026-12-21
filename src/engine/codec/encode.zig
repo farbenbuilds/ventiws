@@ -5,7 +5,7 @@
 //! with a fresh key, and that key is `zslay`'s masking primitive.
 
 const std = @import("std");
-const zslay = @import("zslay");
+const zslay = @import("tachyon").zslay;
 const capacities = @import("capacities.zig");
 const masking = @import("mask.zig");
 const events = @import("events.zig");
@@ -38,9 +38,10 @@ pub fn transmit() type {
         /// The per-connection ceiling, checked before a payload is copied in.
         max_message_bytes: usize,
 
-        pub fn init(role: zslay.EndpointRole, max_message: usize) outbound.Error!Self {
+        pub fn init(role: zslay.EndpointRole, max_message: usize, deflate_window_bits: u4) outbound.Error!Self {
             return .{
                 .role = role,
+                .compress = .{ .window_bits = deflate_window_bits },
                 .buffer = try growth.buffer(u8).init(@min(capacities.outbound_floor, max_message)),
                 .max_message_bytes = max_message,
             };
@@ -86,7 +87,7 @@ pub fn transmit() type {
                 .rsv1 = false,
                 .rsv2 = false,
                 .rsv3 = false,
-                .opcode = @intFromEnum(opcode),
+                .opcode = @backingInt(opcode),
                 .mask = masked,
                 // The framed payload, not `payload`: compression makes the two differ, and the
                 // compatibility byte makes them differ by one even when it does not. A length

@@ -3,7 +3,7 @@
 //! floor; header parsing, encoding, and masking come from the same `zslay` the engine
 //! route uses, so the two routes onto the wire agree by construction.
 
-const zslay = @import("zslay");
+const zslay = @import("tachyon").zslay;
 const capacities = @import("capacities.zig");
 const driver = @import("driver.zig");
 const events = @import("events.zig");
@@ -52,7 +52,7 @@ pub fn codec(comptime control_slots: usize) type {
             var peer: Self = .{};
             peer.rx = try inbound.receive().init(role, trusted, capacities.message_floor);
             errdefer peer.rx.deinit();
-            peer.tx = try framing.transmit().init(role, trusted.max_message);
+            peer.tx = try framing.transmit().init(role, trusted.max_message, trusted.deflate_window_bits);
             errdefer peer.tx.deinit();
             return peer;
         }

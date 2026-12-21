@@ -32,7 +32,7 @@ const CODEC_FUNCTIONS = [
 ] as const;
 
 /// The engine server is development-only. A release that leaks one of these is
-/// shipping the full uWebZockets link the codec split exists to remove.
+/// shipping the full Tachyon link the codec split exists to remove.
 const ENGINE_FUNCTIONS = [
   "http3Available",
   "createServer",
@@ -58,7 +58,7 @@ function artifact(path: string): AddonSurface {
 test("the loader returns the public codec artifact at the pinned release", () => {
   const addon = loadAddon();
 
-  expect(addon.engineVersion()).toBe("2.0.6");
+  expect(addon.engineVersion()).toBe("0.1.6");
 
   for (const name of CODEC_FUNCTIONS) expect(addon[name]).toBeTypeOf("function");
 

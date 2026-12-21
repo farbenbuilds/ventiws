@@ -1,9 +1,8 @@
 //! Native server lifecycle: create, listen, close, finalize. Create and finalize run on
 //! the Node main thread and own every allocation; the engine event loop runs on its own
-//! thread, is started by `listen`, and is stopped through the cluster's threadsafe wakeup.
+//! thread, is started by `listen`, and is stopped by a state change the accept loop polls.
 //! The last event an engine thread emits is `server_closed`, and finalize joins that
-//! thread and refuses to free anything while events are queued, so a dispatch callback
-//! cannot touch freed memory.
+//! thread and refuses to free anything while events are queued.
 
 const std = @import("std");
 const napi = @import("napi-zig");
@@ -13,7 +12,7 @@ const instance = @import("instance.zig");
 const options = @import("options.zig");
 const ports = @import("ports.zig");
 
-/// Builds the engine application around an already-trusted configuration.
+/// Builds the engine server around an already-trusted configuration.
 pub fn create(config: options.ServerConfig, dispatch: napi.Callback, env: napi.Env) !u40 {
     const handle = try instance.servers.claim();
     errdefer instance.servers.retire(handle);
@@ -23,40 +22,39 @@ pub fn create(config: options.ServerConfig, dispatch: napi.Callback, env: napi.E
 
     target.* = .{
         .config = config,
-        .cluster = undefined,
+        .io = std.Io.Threaded.init(std.heap.smp_allocator, .{}),
         .handle = handle,
         .env = env.handle,
     };
+    errdefer target.io.deinit();
     try target.channel.open(env, dispatch);
     errdefer target.channel.close();
 
     try cleanup.register(env, target);
     errdefer cleanup.remove(target);
 
-    target.cluster = try instance.ClusterType.init_with_options(
-        std.heap.smp_allocator,
-        target.io.io(),
-        instance.EngineConfig,
-        .{ .cpu_affinity = false },
-    );
-    errdefer target.cluster.deinit();
-
-    try connections.attach_route(target);
     instance.servers.publish(handle, target, env.handle);
     return handle.to_int();
 }
 
-/// Binds the listener and starts the engine thread. The engine thread emits
-/// `listening` after it owns the tsfn, so `listening` always precedes any
-/// connection event.
+/// Binds the listener and starts the engine thread. Binding happens on the main
+/// thread so an address conflict is a typed error from `listen`.
 pub fn listen(target: *instance.Instance) !void {
     if (target.state.load(.acquire) != .created) return error.InvalidServerState;
-    try target.cluster.listen(target.config.listen.host_slice(), target.config.listen.port);
-    target.bound_port = bound_port(target);
+    const info = target.config.listen;
+    const address = std.Io.net.IpAddress.parse(info.host_slice(), info.port) catch
+        return error.InvalidHost;
+    var listener = address.listen(target.io.io(), .{
+        .kernel_backlog = info.backlog,
+        .reuse_address = true,
+    }) catch |err| return err;
+    target.bound_port = ports.bound_port(listener.socket.handle) orelse info.port;
+    target.listener = listener;
     target.state.store(.listening, .release);
     target.runner = std.Thread.spawn(.{}, run_engine, .{target}) catch |err| {
-        cleanup.remove(target);
-        cleanup.destroy(target);
+        target.state.store(.created, .release);
+        target.listener = null;
+        listener.deinit(target.io.io());
         return err;
     };
 }
@@ -68,7 +66,7 @@ pub fn close(target: *instance.Instance) !void {
             if (target.state.cmpxchgStrong(.created, .closed, .acq_rel, .acquire) != null) {
                 return error.InvalidServerState;
             }
-            _ = target.channel.emit_shutdown(.{
+            _ = target.emit_shutdown(.{
                 .kind = .server_closed,
                 .server = target.handle.to_int(),
             });
@@ -77,18 +75,12 @@ pub fn close(target: *instance.Instance) !void {
             if (target.state.cmpxchgStrong(.listening, .closing, .acq_rel, .acquire) != null) {
                 return error.InvalidServerState;
             }
-            target.cluster.request_shutdown();
         },
         .closing, .closed => return error.InvalidServerState,
     }
 }
 
 /// Joins the engine thread and releases every native resource.
-///
-/// The join happens before the pending check: once the engine thread is gone no new event
-/// can be reserved, so `pending == 0` proves every queued dispatch has already run.
-/// Finalizing early returns `EventsPending` rather than freeing memory a queued callback
-/// still references.
 pub fn finalize(target: *instance.Instance) !void {
     if (target.state.load(.acquire) != .closed) return error.ServerNotClosed;
     if (target.runner) |runner| {
@@ -103,30 +95,16 @@ pub fn finalize(target: *instance.Instance) !void {
 
 fn run_engine(target: *instance.Instance) void {
     const acquired = target.channel.acquire();
-    _ = target.channel.emit(.{
+    _ = target.emit_event(.{
         .kind = .listening,
         .server = target.handle.to_int(),
         .code = target.bound_port,
     });
-    target.cluster.run() catch {
-        _ = target.channel.emit_shutdown(.{ .kind = .engine_error, .server = target.handle.to_int() });
-    };
+    connections.run(target);
     target.state.store(.closed, .release);
-    _ = target.channel.emit_shutdown(.{ .kind = .server_closed, .server = target.handle.to_int() });
+    _ = target.emit_shutdown(.{
+        .kind = .server_closed,
+        .server = target.handle.to_int(),
+    });
     if (acquired) target.channel.release();
-}
-
-/// Best-effort local port of the bound listener, read back from the socket so
-/// `port: 0` reports the ephemeral port. Since µWebZockets 1.8.0 the listener
-/// is a runtime-selectable wrapper on Linux: an `xev.TCP` on single-backend
-/// targets carries `fd` as a field, while the dynamic wrapper carries it behind
-/// `fd()`. The shape is a compile-time property of the target, so this is still
-/// one path rather than a per-OS branch.
-fn bound_port(target: *instance.Instance) u16 {
-    const app = target.cluster.worker(0) orelse return target.config.listen.port;
-    if (app.listener_count == 0) return target.config.listen.port;
-    const server = app.listeners[0];
-    const Listener = @TypeOf(server.listener);
-    const fd = if (@hasDecl(Listener, "fd")) server.listener.fd() else server.listener.fd;
-    return ports.bound_port(fd) orelse target.config.listen.port;
 }
