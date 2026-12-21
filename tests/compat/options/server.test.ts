@@ -3,6 +3,7 @@
 
 import { expect, test } from "vitest";
 import { codecLimits } from "../../../src/binding/codec";
+import { maxFragmentsOf } from "../../../src/compat/options/bounded";
 import { normalizeServerOptions } from "../../../src/compat/options/server";
 
 const PDT_DEFAULTS = {
@@ -115,6 +116,14 @@ test("maxPayload and maxFragments above the compiled ceiling are refused by name
   expect(() =>
     normalizeServerOptions({ noServer: true, maxFragments: limits.maxFragments + 1 }),
   ).toThrow(/maxFragments option must be an integer in/);
+});
+
+test("maxFragments zero maps to the compiled ceiling and above it is refused", () => {
+  const ceiling = codecLimits().maxFragments;
+  expect(maxFragmentsOf(0, () => ceiling)).toBe(ceiling);
+  expect(() => maxFragmentsOf(ceiling + 1, () => ceiling)).toThrow(
+    /maxFragments option must be an integer in/,
+  );
 });
 
 test.each([1.5, -1, Number.NaN, Number.POSITIVE_INFINITY, "1024", null])(

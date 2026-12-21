@@ -4,7 +4,12 @@ import { WebSocketServer } from "ventiws";
 
 const PORT = Number(process.env.PORT ?? 9001);
 
-const server = new WebSocketServer({ host: "127.0.0.1", port: PORT, perMessageDeflate: true });
+const server = new WebSocketServer({
+  host: "127.0.0.1",
+  port: PORT,
+  perMessageDeflate: true,
+  maxFragments: 65_537,
+});
 
 server.on("connection", (socket) => {
   // A peer that vanishes mid-case must not take the target down before the report.

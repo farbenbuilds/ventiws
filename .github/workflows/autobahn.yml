@@ -52,13 +52,13 @@ jobs:
       matrix:
         include:
           - name: core
-            cases: "1.* 2.* 3.* 4.* 5.* 6.* 7.* 9.* 10.*"
-          - name: group-11
-            cases: "11.*"
+            cases: "1.* 2.* 3.* 4.* 5.* 6.* 7.* 9.* 10.* 11.*"
           - name: group-12
             cases: "12.*"
-          - name: group-13
-            cases: "13.*"
+          - name: group-13-1
+            cases: "13.1.* 13.2.* 13.3.*"
+          - name: group-13-2
+            cases: "13.4.* 13.5.* 13.6.* 13.7.*"
     steps:
       - name: Checkout code
         uses: actions/checkout@v6

@@ -9,6 +9,7 @@ const std = @import("std");
 const testing = std.testing;
 const zslay = @import("zslay");
 const codec = @import("../../engine/codec/state.zig");
+const fragments = @import("../../engine/codec/fragments.zig");
 const limits = @import("../../engine/codec/limits.zig");
 const support = @import("frame_support.zig");
 
@@ -93,4 +94,21 @@ test "a frame longer than the cap is refused rather than truncated" {
     try testing.expect(peer.select());
     try testing.expectEqual(codec.Kind.rejected, peer.selected_event().?.kind);
     peer.take();
+}
+
+test "the fragment ceiling supports the 4 MiB / 64 Autobahn case" {
+    // 4 MiB in 64-byte pieces is 65536 frames; the suite may close with an empty final
+    // frame, so the compiled ceiling is one above that count.
+    const ceiling = limits.Limits.fragment_ceiling;
+    try testing.expectEqual(@as(usize, 65_537), ceiling);
+
+    var parts = fragments.Fragments{};
+    defer parts.deinit();
+
+    for (0..65_537) |end| try parts.note(end, ceiling);
+    try testing.expectError(error.TooManyFragments, parts.note(0, ceiling));
+
+    parts.clear();
+    for (0..65_536) |end| try parts.note(end, ceiling);
+    try parts.note_final(ceiling);
 }

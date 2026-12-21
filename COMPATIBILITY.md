@@ -125,6 +125,11 @@ cap came to be 64 KiB in the engine while a test still asserted 32 KiB and passe
 against present. The codec route the public surface and the Autobahn target use
 is bounded by each connection's `maxPayload`, not by this constant.
 
+The codec route's compiled fragment ceiling is 65537, enough for the Autobahn
+4 MiB / 64-byte case (65536 frames plus a possible empty final frame) to opt in.
+The `maxFragments` default stays `ws`'s 16384, and a peer above the configured
+value is still closed 1008.
+
 ## Shared with the engine
 
 Neither of these is a ventiws gap; both are the pinned `uWebZockets` build's
@@ -168,8 +173,9 @@ The target enables `permessage-deflate` and echoes each message with its origina
 opcode, so the suite measures the shipped codec route rather than the development
 engine route.
 
-Every matrix entry selects one disjoint slice: groups 1-7 and 9-10, then 11, 12,
-and 13 separately, so the union is the full 517-case selection with no exclusions.
+Every matrix entry selects one disjoint slice: groups 1-7 and 9-11, then 12,
+13.1-13.3, and 13.4-13.7, so the union is the full 517-case selection with no
+exclusions.
 `fail-fast: false` keeps every slice running, and `fail-on: failed` fails the job
 on any failed case. The action starts the fuzzing container, owns the verdict,
 annotates failures, and uploads each slice's raw report as

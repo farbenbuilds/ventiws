@@ -135,7 +135,7 @@ test("the compiled limits are coherent", () => {
   // RFC 6455 section 5.5 caps a control frame at 125 bytes.
   expect(limits.frameBytes).toBeGreaterThanOrEqual(125);
   expect(limits.frameBytes).toBeLessThanOrEqual(limits.messageBytes);
-  expect(limits.maxFragments).toBe(16_384);
+  expect(limits.maxFragments).toBe(65_537);
   expect(limits.inboundSlots).toBeGreaterThan(limits.outboundSlots);
   expect(limits.connectionCapacity).toBeGreaterThan(limits.outboundSlots);
 });

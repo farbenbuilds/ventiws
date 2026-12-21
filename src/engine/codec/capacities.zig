@@ -13,5 +13,8 @@ pub const outbound_floor: usize = 1024;
 /// Control events a codec may hold at once. Eight covers one 64 KiB socket read, Node's default high-water mark, and a peer that overruns it gets backpressure rather than a dropped ping.
 pub const control_slots: usize = 8;
 
-/// Ceiling on `maxFragments`, matching `ws`'s 16384, which `ws` treats as a policy failure (1008). A ceiling and not a reservation: the boundary list starts at `fragments.initial_boundaries`.
-pub const max_fragments: usize = 16_384;
+/// Ceiling on `maxFragments`, reported as `engineLimits().maxFragments`: the default stays
+/// `ws`'s 16384, so a peer above it is still a 1008, while 65537 lets the Autobahn
+/// 4 MiB / 64-byte case (65536 frames plus a possible empty final frame) opt in. A ceiling,
+/// not a reservation: the boundary list grows from `fragments.initial_boundaries`.
+pub const max_fragments: usize = 65_537;

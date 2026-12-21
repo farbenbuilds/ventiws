@@ -4,3 +4,9 @@ command = "graphify-mcp"
 args = ["graphify-out/graph.json"]
 cwd = "."
 startup_timeout_sec = 30
+
+[features]
+multi_agent = true
+
+[agents]
+max_concurrent_threads_per_session = 4

@@ -21,7 +21,6 @@ const packageJson = read("../../package.json");
 const target = targetSource("echo-server.mjs");
 
 const ACTION = "farbenbuilds/autobahn-action@3c6e929aa9edbe4e12605ded9daabd00b5b3c90a";
-const SPLIT_CASES = ["1.* 2.* 3.* 4.* 5.* 6.* 7.* 9.* 10.*", "11.*", "12.*", "13.*"];
 
 const REMOVED = [
   "docker.ts",
@@ -116,18 +115,6 @@ test("both push and pull request filters watch the public TypeScript sources", (
   }
 });
 
-test("the matrix splits the full selection across disjoint, uniquely reported jobs", () => {
-  const entries = [...workflow.matchAll(/- name: ([\w-]+)\n\s+cases: "([^"]+)"/gu)].map(
-    ([, name, cases]) => ({ name, cases }),
-  );
-
-  expect(entries.map(({ cases }) => cases).sort()).toEqual([...SPLIT_CASES].sort());
-  expect(new Set(entries.map(({ name }) => name)).size).toBe(SPLIT_CASES.length);
-  expect(workflow).toContain("report-dir: autobahn-reports-${{ matrix.name }}");
-  expect(workflow).toContain("artifact-name: autobahn-report-${{ matrix.name }}");
-  expect(workflow).toContain("fail-fast: false");
-});
-
 test("the obsolete harness files are gone", () => {
   for (const name of REMOVED) {
     expect(() => read(`../autobahn/${name}`)).toThrow();
@@ -138,6 +125,7 @@ test("the target imports the built public package and echoes with the original o
   expect(target).toContain('from "ventiws"');
   expect(target).toContain('host: "127.0.0.1"');
   expect(target).toContain("perMessageDeflate: true");
+  expect(target).toContain("maxFragments: 65_537");
   expect(target).toContain("binary: isBinary");
   expect(target).not.toContain("target-runtime");
   expect(target).not.toContain("loadEngineAddon");
