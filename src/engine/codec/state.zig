@@ -10,7 +10,6 @@ const events = @import("events.zig");
 const inbound = @import("receive.zig");
 const limits = @import("limits.zig");
 const framing = @import("encode.zig");
-const outbound = @import("outbound.zig");
 const result = @import("feed_result.zig");
 const store = @import("events_store.zig");
 
@@ -76,12 +75,6 @@ pub fn codec(comptime control_slots: usize) type {
         /// and unmasks the copy, so the caller's bytes may be fed again after a resume.
         pub fn feed(peer: *Self, input: []const u8) FeedResult {
             return peer.note(driver.feed(Self, peer, input));
-        }
-
-        /// Formats one outbound frame. `compress` is the caller's decision -- see
-        /// `encode.transmit`, which is where the fragmentation rule lives.
-        pub fn encode(peer: *Self, kind: Kind, fin: bool, payload: []const u8, compress: bool) outbound.Encoded {
-            return peer.tx.encode(kind, fin, payload, compress);
         }
 
         pub fn refuse(peer: *Self, failure: Failure) FeedResult {
