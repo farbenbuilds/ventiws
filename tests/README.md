@@ -47,8 +47,5 @@ and [Kent C. Dodds on the testing trophy](https://kentcdodds.com/blog/the-testin
 pnpm test                         # all Vitest suites after building both addons
 pnpm exec vitest run tests/compat # one layer
 pnpm test:compat                  # the ws conformance layer
-pnpm test                         # all Vitest suites after building both addons
-pnpm exec vitest run tests/compat # one layer
-pnpm test:compat                  # the ws conformance layer
 zig build test                    # the Zig unit suites in tests/
 ```
