@@ -22,6 +22,7 @@ updates:
     labels:
       - "enhancement"
       - "release:skip"
+      - "dependencies"
 
   - package-ecosystem: "npm"
     directory: "/"
@@ -45,6 +46,8 @@ updates:
     labels:
       - "enhancement"
       - "release:skip"
+      - "dependencies"
+      - "javascript"
 
   - package-ecosystem: "npm"
     directory: "/examples/bun-ventiws"
@@ -68,6 +71,8 @@ updates:
     labels:
       - "enhancement"
       - "release:skip"
+      - "dependencies"
+      - "javascript"
 
   - package-ecosystem: "npm"
     directory: "/examples/effect-rpc-ventiws"
@@ -91,6 +96,8 @@ updates:
     labels:
       - "enhancement"
       - "release:skip"
+      - "dependencies"
+      - "javascript"
 
   - package-ecosystem: "npm"
     directory: "/examples/express-session-ventiws"
@@ -114,6 +121,8 @@ updates:
     labels:
       - "enhancement"
       - "release:skip"
+      - "dependencies"
+      - "javascript"
 
   - package-ecosystem: "npm"
     directory: "/examples/hono-ventiws"
@@ -137,6 +146,8 @@ updates:
     labels:
       - "enhancement"
       - "release:skip"
+      - "dependencies"
+      - "javascript"
 
   - package-ecosystem: "npm"
     directory: "/examples/vanilla-ventiws"
@@ -160,3 +171,5 @@ updates:
     labels:
       - "enhancement"
       - "release:skip"
+      - "dependencies"
+      - "javascript"
