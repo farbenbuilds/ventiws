@@ -135,5 +135,6 @@ shares the same switch, so a host can add its own records to the same stream.
 - Not per-message: see the table above for the exact set.
 
 The evidence is `tests/logging/logger.test.ts` for the record format, the toggle,
-the environment switch, and the splash bytes, and `tests/compat/logging.test.ts`
-for the auto-wired lifecycle and the silent disabled path.
+the environment switch, the disabled path, and the splash bytes. The automatic
+calls are the compat lifecycle seams named above; every socket suite runs with
+`VENTIWS_LOG=0` set in `vitest.config.ts`.

@@ -24,8 +24,8 @@ upstream is retired in the same change.
 3. Tag the result as `vX.Y.Z-ventiws.N` and push the tag.
 4. In `build.zig.zon`, pin `napi_zig` to the tag plus the resolved commit:
    `git+https://github.com/farbenbuilds/napi-zig?ref=vX.Y.Z-ventiws.N#<commit>`.
-5. Regenerate the `zon2nix` files, then run `pnpm build:binding`,
-   `pnpm test`, `tests/tooling/release-build-mode.test.ts`, and a release-style
+5. Regenerate the `zon2nix` files, then run `pnpm build:binding`, `pnpm test`,
+   `tests/tooling/artifacts.test.ts`, and a release-style
    `node scripts/build-bindings.mjs --platform=linux-x64-gnu`. Confirm the log
    says `ReleaseSafe` and the public artifact loads.
 

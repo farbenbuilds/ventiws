@@ -76,10 +76,11 @@ pnpm bench --implementations=ws,ventiws --messages=20000 --repeats=2
 | `--report=<path>`       | report path; default `bench/results/report.json`              |
 | `--gate`                | apply the verdict; without it the gate is printed but ignored |
 
-A payload above 32 KiB is refused rather than compared: that is the pinned
-engine's compiled `message_capacity`, and a row above it would measure a
-capability ventiws lacks, not a speed. `uWebSockets.js` defaults to a 16 KiB
-payload limit, so the harness raises it to the matrix maximum on that leg.
+The harness's payload ceiling is 32 KiB, fixed by the frozen v2 contract; a
+larger size is refused rather than compared against an absent row, and the matrix
+stops at the ceiling so a row can never claim a win it did not earn.
+`uWebSockets.js` defaults to a 16 KiB payload limit, so the harness raises it to
+the matrix maximum on that leg.
 
 ## Reading a report
 

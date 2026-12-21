@@ -12,12 +12,10 @@ observable behaviour rather than its source. ventiws is not affiliated with the
 as the pinned contract, credited in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-**ventiws is at `1.0.0-rc.6`.** The surface may change between beta
-releases. What "beta" means here is bounded: the `ws` compatibility
-contract is tracked row by row in
-[COMPATIBILITY.md](COMPATIBILITY.md), and the four places ventiws knowingly
-differs from `ws` are listed in [CHANGELOG.md](CHANGELOG.md) under "Known
-divergences from `ws`".
+**ventiws is at `1.0.0-rc.6`.** The surface may change between prereleases.
+The `ws` compatibility contract is tracked row by row in
+[COMPATIBILITY.md](COMPATIBILITY.md), and deliberate divergences and migration
+details are recorded there and in [docs/migrating.md](docs/migrating.md).
 
 ## Install
 
@@ -96,10 +94,12 @@ no prototype.
 
 ### Examples
 
-[examples/](examples/) holds the same echo server and client for Node.js and
-Bun, each a standalone project with a `package.json` and no build step: Node.js
-strips the types itself, and Bun runs TypeScript natively. The commands are in
-[examples/README.md](examples/README.md).
+[examples/](examples/) holds five standalone projects with a `package.json` and
+no build step: Node.js and Bun runtime echo examples plus Hono, Effect RPC, and
+Express session integrations. Node.js strips types itself, and Bun runs
+TypeScript natively. The commands are in [examples/README.md](examples/README.md);
+the merged Hono example landed in
+[#82](https://github.com/farbenbuilds/ventiws/pull/82).
 
 ### Dev logger
 
@@ -123,18 +123,18 @@ Option defaults match `ws`: `maxPayload` 100 MiB, `maxFragments` 16384, and
 `closeTimeout` 30000 ms. The itemised matrix, with the owner module and the
 evidence test behind every row, is [COMPATIBILITY.md](COMPATIBILITY.md).
 
-| Area                                                                                | State                                                                                                                             |
-| ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `WebSocketServer`: options, events, `handleUpgrade`, `shouldHandle`, `verifyClient` | Works, compared property for property against `ws`                                                                                |
-| Server-side `WebSocket`: properties, `on*` and DOM handlers, ready states           | Works, with exactly-once `close`                                                                                                  |
-| `WebSocket` client: `net` and `tls`, redirects, `ws+unix:`, `unexpected-response`   | Works against a real `ws` server                                                                                                  |
-| `send`, fragmentation, `binaryType`, `ping`/`pong`, close codes                     | Works both directions; `maxPayload` and `maxFragments` are enforced per connection                                                |
-| `permessage-deflate`                                                                | Works; context takeover is declined in both directions ([why](COMPATIBILITY.md#shared-with-the-engine))                           |
-| `createWebSocketStream`, `clientTracking`, `server.options`                         | Works, including the `WebSocket` class option                                                                                     |
-| Engine route message cap, 64 KiB                                                    | A property of the build. [Two limits](#two-limits-worth-knowing)                                                                  |
-| Engine route inbound ring, 64 messages                                              | Excess is dropped and counted. Same section                                                                                       |
-| RFC 6455 Autobahn suite                                                             | Regression gate; 424 of 517 cases in the full run, 268 in the framing selection ([matrix](COMPATIBILITY.md#rfc-6455-conformance)) |
-| Client `wss:` to `ws:` downgrade, redirect hop limit, `origin`, `handshakeTimeout`  | Implemented with no behavioural test ([outstanding](COMPATIBILITY.md#what-is-still-outstanding))                                  |
+| Area                                                                                | State                                                                                                                                                            |
+| ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `WebSocketServer`: options, events, `handleUpgrade`, `shouldHandle`, `verifyClient` | Works, compared property for property against `ws`                                                                                                               |
+| Server-side `WebSocket`: properties, `on*` and DOM handlers, ready states           | Works, with exactly-once `close`                                                                                                                                 |
+| `WebSocket` client: `net` and `tls`, redirects, `ws+unix:`, `unexpected-response`   | Works against a real `ws` server                                                                                                                                 |
+| `send`, fragmentation, `binaryType`, `ping`/`pong`, close codes                     | Works both directions; `maxPayload` and `maxFragments` are enforced per connection                                                                               |
+| `permessage-deflate`                                                                | Works; context takeover is declined in both directions ([why](COMPATIBILITY.md#shared-with-the-engine))                                                          |
+| `createWebSocketStream`, `clientTracking`, `server.options`                         | Works, including the `WebSocket` class option                                                                                                                    |
+| Engine route message cap, 64 KiB                                                    | A property of the build. [Two limits](#two-limits-worth-knowing)                                                                                                 |
+| Engine route inbound ring, 64 messages                                              | Excess is dropped and counted. Same section                                                                                                                      |
+| RFC 6455 Autobahn suite                                                             | Regression gate; 414 of 422 evaluated cases pass in the full selection, 268 evaluated in the framing selection ([matrix](COMPATIBILITY.md#rfc-6455-conformance)) |
+| Client redirects, downgrade refusal, `origin`, `handshakeTimeout`                   | Works against a real `ws` peer, with compat coverage ([matrix](COMPATIBILITY.md#stream-and-client))                                                              |
 
 ## Two limits worth knowing
 
@@ -146,8 +146,9 @@ frame above it is closed with 1009. Raising it costs about 22 MB per live server
 because the message slab, the write queue, and both staging rings scale with it.
 
 **The 64-slot inbound ring.** The engine has no hook for stopping a read when its
-consumer falls behind, so the ring in `src/engine/server/instance.zig` is the
-only place a burst can be absorbed. It holds 64 messages, and a peer delivering
+consumer falls behind, so the ring sized by `inbound_slots` in
+`src/engine/server/capacities.zig` is the only place a burst can be absorbed. It
+holds 64 messages, and a peer delivering
 more before the Node main thread drains has the excess dropped and counted by
 `serverDroppedMessages`. `ws` applies backpressure instead, so it has no cliff.
 
@@ -174,10 +175,15 @@ pnpm format:check
 - [COMPATIBILITY.md](COMPATIBILITY.md): every `ws` surface item, its owner module, its status, and its evidence test.
 - [CODEBASE.md](CODEBASE.md): repository layout, the two routes, the boundary, and the compiled capacities.
 - [CODING_CONVENTION.md](CODING_CONVENTION.md): TypeScript and Zig style, the anti-OOP rules, and the module budget.
+- [CI_CD_PIPELINE.md](CI_CD_PIPELINE.md): workflow matrix, native release targets, and local gate equivalents.
+- [docs/ventiws.md](docs/ventiws.md): the vendored `ws` API reference.
 - [docs/migrating.md](docs/migrating.md): moving an existing `ws` application over.
-- [docs/logging.md](docs/logging.md): the opt-in dev logger and startup splash.
+- [docs/logging.md](docs/logging.md): the dev logger and startup splash, and how to silence them.
 - [docs/performance.md](docs/performance.md): the benchmark harness, its fairness rules, and the durable benchmark-data history.
+- [docs/addon-size.md](docs/addon-size.md): the measured codec-only addon and the size experiments behind it.
+- [docs/forks.md](docs/forks.md): first-party fork pins and the upstream sync procedure.
 - [CONTRIBUTE.md](CONTRIBUTE.md): environment setup, the script contract, and how to release.
+- [Developer wiki](https://github.com/farbenbuilds/ventiws/wiki): contributor-facing guides and notes; see the wiki update rule in [CONTRIBUTE.md](CONTRIBUTE.md#pull-requests).
 
 MIT. See [LICENSE](LICENSE). `ws` is copyright Einar Otto Stangvik, Arnout
 Kazemier, and contributors, MIT-licensed. µWebZockets is the first-party
