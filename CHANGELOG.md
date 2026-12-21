@@ -5,6 +5,31 @@ All notable changes to this project are documented here. The format follows
 [Conventional Commits](.github/COMMIT_CONVENTION.md), so the commit subjects are the
 same information in a form `git log` can filter.
 
+## [1.0.0-rc.9] - 2026-12-21
+
+### Added
+
+- feat(engine): migrate the native addon to Tachyon (#100). Both addons are now built on Tachyon `0.1.6` over Zig `0.17.1` and upstream `napi-zig`; root `build.zig.zon` pins only Tachyon and `napi-zig`, while Tachyon owns the transitive `zslay` `0.6.1`. uWebZockets, direct `zslay`, libdeflate, BoringSSL, lsquic and zlib are removed. `http3Available()` returns `false`. The published `ventiws.node` codec addon stays minimal at 371,256 bytes on x86_64-linux; the development engine addon is 5,515,088 bytes.
+- **RFC 7692 compression on both routes.** The public codec route and the development engine route use Tachyon's native codec, support every legal 8..15-bit window, and always decline context takeover in both directions. Offered numeric `client_max_window_bits` values are echoed when the server sets no override, matching `ws`.
+- **Autobahn action matrix against the public server.** `tests/autobahn/echo-server.mjs` runs the shipped `ws` surface with `perMessageDeflate: true` and `maxFragments: 65_537` across four matrix jobs. The full 517-case selection passed with 507 strict passes, 7 non-strict core cases, 3 informational cases and no failed cases.
+- **Hono example and smoke checks.** Add the standalone Hono WebSocket echo example and its Node.js smoke tests (#82).
+- **Weekly Dependabot schedule.** Configure grouped GitHub Actions, root pnpm and example npm updates with owners, ecosystem labels and `release:skip` (#85).
+
+### Changed
+
+- feat(engine): migrate the native addon to Tachyon (#100) moved the Zig unit suites from `src/engine-tests/**` to `tests/{channel,codec,ffi,server,socket}/**`, aggregated by `tests/root.zig` and entered through root `engine_tests.zig`; `zig fmt` now covers `src`, `tests`, `build.zig` and `engine_tests.zig`.
+- **The engine route writes off the Node main thread.** Outbound data and close requests go through a bounded per-connection outbox drained by a writer thread, so `pumpSocket` and `closeSocket` never block the JavaScript event loop; buffered-byte tracking and undelivered-message accounting cover the outbox (#101).
+- **Agent and documentation harness refresh.** Modernize agent rosters, skills and Graphify across four tools (#99), refresh contributor guidance and compatibility evidence (#98), and remove duplicated commands from the test guide (#103).
+- **Dependency and action maintenance.** Bump `@oxlint/plugins`/`oxlint` to 1.98.0, `oxfmt` to 0.83.0, `@types/node` to 26.6.12, `tsdown` to 0.23.10, `typescript` to 7.1.2, `vite` to 8.4.4, `vitest` to 5.1.2, `lefthook` to 2.3.3 and `ws` to 8.23.3 (#96); bump `uWebSockets.js` to v20.72.0 (#97); bump `pnpm/setup` to 3 (#94), `actions/checkout` to 7 (#93), `actions/cache` to 6 (#91), `actions/upload-artifact` to 7 (#90) and `cachix/install-nix-action` to 32 (#95); update the example dependency groups (#86, #87, #88, #89, #92) and Vite to 8.3.7 (#84).
+
+### Fixed
+
+- fix(engine): harden close handling, limits and outbound writes (#101). Map terminal read and DEFLATE failures to the RFC 6455 close codes (1002/1007/1009), avoid duplicate close replies, attach accepted streams before spawning so server shutdown cannot miss a connection, enforce inclusive `maxMessageBytes`/`maxFrameBytes` caps with compressed outbound headroom, preserve offered client windows, return HTTP 400/404/426/431 responses for rejected upgrades, and allocate the codec and collector before writing 101.
+- fix(engine): complete outbox delivery accounting and teardown (#101). Keep failed write payloads stable until teardown, stop the outbox on close, surface close enqueue failures, track pending outbox bytes in `bufferedAmount`, and account dropped or failed outbound payloads in `serverUndeliveredMessages`.
+- fix(types): avoid a `Server` alias collision when bundling declarations (#102), so `pnpm run typecheck:dist` passes with TypeScript 7.1 and tsdown 0.23.10.
+- fix(compat): include `Allow: GET` on a 405 upgrade refusal, matching `ws` 8.23.3 (#96).
+- fix(ci): accept npm 12 registry readbacks (#79), isolate release fixtures from Git hook environments (#81), and point funding at farbenbuilds (#80).
+
 ## [1.0.0-rc.6] - 2026-10-23
 
 ### Fixed
