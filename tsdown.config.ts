@@ -2,9 +2,10 @@ import { existsSync } from "node:fs";
 import { defineConfig } from "tsdown";
 
 /// A checkout copies the freshly built host artifact into `dist`, so `pnpm build` leaves
-/// a tree that runs. A release build has no host artifact at all: the addon ships as the
-/// `@ventiws/binding-*` package for the reader's platform, so the copy is skipped rather
-/// than failing a build whose whole purpose is the platform packages.
+/// a tree that runs. A release build has no host artifact at all: the addon ships as an
+/// optional `@ventiws/binding-*` package for the reader's platform, while Windows x64 is
+/// bundled into `dist` by `stage-publish`, so the copy is skipped rather than failing a
+/// build whose whole purpose is the platform packages.
 const hostAddon = "zig-out/lib/ventiws.node";
 
 /// The published shape.

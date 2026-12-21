@@ -43,7 +43,7 @@ function main() {
   const args = ["build", "-Dnpm=true", "--release=safe", "-Dengine-addon=false"];
 
   // The scope is repeated in the staging path rather than read from the build graph, so
-  // the two have to agree; `tests/tooling/publish-platforms.test.ts` holds them together.
+  // the two have to agree; `tests/tooling/artifacts.test.ts` holds them together.
   if (platforms !== undefined) args.push(`-Dnpm-platform=${platforms}`);
   run("zig", args);
 

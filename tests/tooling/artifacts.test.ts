@@ -11,6 +11,7 @@ const read = (path: string) => readFileSync(new URL(path, ROOT), "utf8");
 const PLATFORM_MANIFEST = read("src/builds/platforms.json");
 const PLATFORMS_ZIG = read("src/builds/platforms.zig");
 const PUBLISH_YML = read(".github/workflows/publish.yml");
+const ZIG_TEST_YML = read(".github/workflows/zig-test.yml");
 const BINDINGS_SCRIPT = read("scripts/build-bindings.mjs");
 const STAGE_SCRIPT = read("scripts/stage-publish.mjs");
 
@@ -98,6 +99,16 @@ test("the build script narrows the platform list and the release mode", () => {
   expect(BINDINGS_SCRIPT).toContain('"--release=safe"');
   expect(BINDINGS_SCRIPT).toContain('"-Dengine-addon=false"');
   expect(BINDINGS_SCRIPT).not.toContain('"--release=fast"');
+});
+
+test("the Zig unit job cross-compiles the Windows addons", () => {
+  expect(ZIG_TEST_YML).toContain("zig build -Dtarget=x86_64-windows --release=safe");
+});
+
+test("the Windows publish shard compiles the engine addon natively", () => {
+  expect(PUBLISH_YML).toContain("name: Compile the Windows engine addon");
+  expect(PUBLISH_YML).toMatch(/if:.*matrix\.platform == 'win32-x64'/);
+  expect(PUBLISH_YML).toContain("zig build --release=safe");
 });
 
 test("the staged packages are build output, not source", () => {

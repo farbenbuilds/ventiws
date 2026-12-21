@@ -16,7 +16,7 @@ export type AddonTarget =
 export const ADDON_SCOPE = "@ventiws";
 
 /// Every target `src/builds/platforms.zig` builds; the loader cannot ask the build
-/// graph, so `tests/tooling/publish-platforms.test.ts` holds this copy to that list.
+/// graph, so `tests/tooling/artifacts.test.ts` holds this copy to that list.
 export const PUBLISHED_TARGETS: readonly AddonTarget[] = [
   "linux-x64-gnu",
   "linux-arm64-gnu",
@@ -46,8 +46,8 @@ export function bindingPackageName(target: AddonTarget): string {
 }
 
 /// `undefined` separates "this platform has no binary, so read the published list" from
-/// "the binary is here and will not load", which have different remedies. Darwin takes
-/// no libc suffix because its addons link the system libc.
+/// "the binary is here and will not load", which have different remedies. Darwin and
+/// Windows take no libc selector because they have no glibc/musl split.
 export function addonTarget(
   nodePlatform: string,
   nodeArch: string,

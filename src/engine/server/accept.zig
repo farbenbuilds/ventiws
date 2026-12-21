@@ -39,6 +39,18 @@ const WindowsOutcome = union(enum) {
     tick: std.Io.Cancelable!void,
 };
 
+const Discard = struct {
+    stream: ?std.Io.net.Stream = null,
+    fatal: bool = false,
+};
+
+fn transient(err: std.Io.net.Server.AcceptError) bool {
+    return switch (err) {
+        error.Canceled, error.ConnectionAborted, error.WouldBlock => true,
+        else => false,
+    };
+}
+
 /// Races accept against the wait tick and cancels the loser so shutdown cannot
 /// stall behind a blocking accept.
 fn accept_windows(io: std.Io, listener: *std.Io.net.Server) Step {
@@ -46,11 +58,13 @@ fn accept_windows(io: std.Io, listener: *std.Io.net.Server) Step {
     var select = std.Io.Select(WindowsOutcome).init(io, &storage);
     select.concurrent(.accept, std.Io.net.Server.accept, .{ listener, io }) catch return .stop;
     select.concurrent(.tick, tick_task, .{io}) catch {
-        if (discard(io, &select)) |stream| stream.close(io);
+        const discarded = discard(io, &select);
+        if (discarded.stream) |stream| stream.close(io);
         return .stop;
     };
     const first = select.await() catch {
-        if (discard(io, &select)) |stream| stream.close(io);
+        const discarded = discard(io, &select);
+        if (discarded.stream) |stream| stream.close(io);
         return .stop;
     };
     var accepted: ?std.Io.net.Stream = null;
@@ -59,17 +73,18 @@ fn accept_windows(io: std.Io, listener: *std.Io.net.Server) Step {
         .accept => |result| {
             if (result) |stream| {
                 accepted = stream;
-            } else |err| switch (err) {
-                error.Canceled, error.ConnectionAborted, error.WouldBlock => {},
-                else => fatal = true,
+            } else |err| {
+                if (!transient(err)) fatal = true;
             }
         },
         .tick => {},
     }
-    if (discard(io, &select)) |stream| {
-        if (accepted) |existing| existing.close(io) else accepted = stream;
+    const discarded = discard(io, &select);
+    if (discarded.stream) |stream| {
+        if (accepted) |existing| existing.close(io);
+        accepted = stream;
     }
-    if (fatal) {
+    if (fatal or discarded.fatal) {
         if (accepted) |stream| stream.close(io);
         return .stop;
     }
@@ -81,15 +96,18 @@ fn tick_task(io: std.Io) std.Io.Cancelable!void {
 }
 
 /// Cancels both tasks and returns an accepted stream if accept finished before cancel.
-fn discard(io: std.Io, select: *std.Io.Select(WindowsOutcome)) ?std.Io.net.Stream {
-    var stream: ?std.Io.net.Stream = null;
+fn discard(io: std.Io, select: *std.Io.Select(WindowsOutcome)) Discard {
+    var discarded: Discard = .{};
     while (select.cancel()) |outcome| switch (outcome) {
         .accept => |result| {
-            const candidate = result catch continue;
-            if (stream) |existing| existing.close(io);
-            stream = candidate;
+            if (result) |stream| {
+                if (discarded.stream) |existing| existing.close(io);
+                discarded.stream = stream;
+            } else |err| {
+                if (!transient(err)) discarded.fatal = true;
+            }
         },
         .tick => {},
     };
-    return stream;
+    return discarded;
 }

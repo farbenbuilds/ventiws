@@ -9,6 +9,7 @@ test {
     _ = @import("socket/handles_test.zig");
     _ = @import("server/options_test.zig");
     _ = @import("server/registry_test.zig");
+    _ = @import("server/accept_test.zig");
     _ = @import("channel/events_test.zig");
     _ = @import("channel/ring_test.zig");
     _ = @import("channel/callbacks_test.zig");

@@ -9,17 +9,17 @@ no memory or security defect remains.
 
 ## Job matrix
 
-| Workflow       | Jobs                                                      | Triggers                                                                                                  | Gates on                                                                                     |
-| -------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `ts-lint.yml`  | TypeScript and formatting                                 | push and pull request to `main` on a JS/TS or config path, manual                                         | `pnpm lint`, `pnpm format:check`, `pnpm typecheck`                                           |
-| `zig-lint.yml` | Zig formatting                                            | push and pull request on `**.zig`, `build.zig`, `build.zig.zon`, `.github/workflows/zig-lint.yml`, manual | `zig fmt --check --exclude zig-pkg src tests build.zig engine_tests.zig`                     |
-| `nix-lint.yml` | Nix formatting                                            | push and pull request on `**.nix`, `flake.lock`, `.github/workflows/nix-lint.yml`, manual                 | `nix fmt -- --check` over tracked `.nix` files except `.zon.nix`                             |
-| `ts-test.yml`  | Unit and boundary tests                                   | push and pull request to `main` on a JS/TS or config path, manual                                         | `pnpm build:binding`, then `tests/protocol` and `tests/compat/options`                       |
-| `zig-test.yml` | Zig unit tests, Binding lifecycle tests                   | push and pull request on Zig, `src/`, `tests/`, `scripts/`, or config/manifest paths, manual              | `zig build test --summary all`; `pnpm build:binding`, `tsdown`, `typecheck:dist`, full suite |
-| `autobahn.yml` | RFC 6455 conformance matrix                               | push and pull request on Zig, manifest, `src/`, harness, or toolchain paths; weekly; manual               | the pinned action's `fail-on: failed` verdict over the full 517-case selection               |
-| `perf.yml`     | Echo throughput across five implementations               | push and PR on Zig, `bench/`, or toolchain paths (manifest and package on PR); nightly; manual            | nothing: it reports, and trusted `main` runs publish a durable record                        |
-| `bump.yml`     | Advance the version, push the tag                         | push to `main`, manual                                                                                    | nothing: it commits the version and starts the publish                                       |
-| `publish.yml`  | Platform build matrix, publish to npm, repair latest tags | a `v*` tag or manual version dispatch                                                                     | every platform builds and its addon loads and round-trips frames on tag pushes               |
+| Workflow       | Jobs                                                      | Triggers                                                                                                  | Gates on                                                                                                                    |
+| -------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `ts-lint.yml`  | TypeScript and formatting                                 | push and pull request to `main` on a JS/TS or config path, manual                                         | `pnpm lint`, `pnpm format:check`, `pnpm typecheck`                                                                          |
+| `zig-lint.yml` | Zig formatting                                            | push and pull request on `**.zig`, `build.zig`, `build.zig.zon`, `.github/workflows/zig-lint.yml`, manual | `zig fmt --check --exclude zig-pkg src tests build.zig engine_tests.zig`                                                    |
+| `nix-lint.yml` | Nix formatting                                            | push and pull request on `**.nix`, `flake.lock`, `.github/workflows/nix-lint.yml`, manual                 | `nix fmt -- --check` over tracked `.nix` files except `.zon.nix`                                                            |
+| `ts-test.yml`  | Unit and boundary tests                                   | push and pull request to `main` on a JS/TS or config path, manual                                         | `pnpm build:binding`, then `tests/protocol` and `tests/compat/options`                                                      |
+| `zig-test.yml` | Zig unit tests, Binding lifecycle tests                   | push and pull request on Zig, `src/`, `tests/`, `scripts/`, or config/manifest paths, manual              | `zig build test --summary all`, Windows cross-compile; `pnpm build:binding`, `tsdown`, `typecheck:dist`, full suite         |
+| `autobahn.yml` | RFC 6455 conformance matrix                               | push and pull request on Zig, manifest, `src/`, harness, or toolchain paths; weekly; manual               | the pinned action's `fail-on: failed` verdict over the full 517-case selection                                              |
+| `perf.yml`     | Echo throughput across five implementations               | push and PR on Zig, `bench/`, or toolchain paths (manifest and package on PR); nightly; manual            | nothing: it reports, and trusted `main` runs publish a durable record                                                       |
+| `bump.yml`     | Advance the version, push the tag                         | push to `main`, manual                                                                                    | nothing: it commits the version and starts the publish                                                                      |
+| `publish.yml`  | Platform build matrix, publish to npm, repair latest tags | a `v*` tag or manual version dispatch                                                                     | every platform builds, its addon loads and round-trips frames, and Windows compiles the engine addon natively on tag pushes |
 
 Every gating workflow runs on `ubuntu-24.04`. Node is `node@24.22.1`, pnpm is
 `12.4.2` through `pnpm/setup@v2`, Zig is `0.17.1` through
@@ -29,9 +29,10 @@ directly. The pnpm store is cached; the jobs that build the addon cache
 `.zig-cache` and `zig-pkg` under a key hashing `build.zig`, `build.zig.zon`, and
 `src/builds/**`, so a change to any of those is a cold build.
 
-The six gating workflows are Linux-only. `publish.yml` is the exception: it
-exists to produce artifacts rather than to gate a change, so its matrix is the
-published set.
+The six gating workflows run on Linux runners. `zig-test.yml` cross-compiles the
+Windows addons on its unit job; `publish.yml` is the exception that builds on
+native runners, because it exists to produce artifacts rather than to gate a
+change and its matrix is the published set.
 
 ## Release and native matrix
 
@@ -61,7 +62,9 @@ compression library. `-Dnpm-platform` narrows the graph to the one target the
 runner owns. The `win32-x64` artifact is built on `windows-2025`, smoke-tested
 by its shard, and bundled into the main `ventiws` package's `dist/` rather than
 published as a separate package, so the release needs no extra trusted
-publisher for it.
+publisher for it. That shard also runs `zig build --release=safe` before
+`build-bindings.mjs`, compiling the development engine addon natively so its
+Windows accept path cannot rot behind `-Dengine-addon=false`.
 
 `ubuntu-24.04-arm` is free on a public repository and hard-fails the workflow on
 a private one, so going private silently loses a published platform.
@@ -148,7 +151,9 @@ neither Zig nor the addon; coverage is `zig-test.yml`'s job.
 
 - `unit` runs `zig build test --summary all`, which compiles the root
   `engine_tests.zig` and the per-module suites under
-  `tests/{channel,codec,ffi,server,socket}/**` through `tests/root.zig`.
+  `tests/{channel,codec,ffi,server,socket}/**` through `tests/root.zig`, then
+  cross-compiles both addons for `x86_64-windows` with
+  `zig build -Dtarget=x86_64-windows --release=safe`.
 - `binding` runs `pnpm build:binding`, then `pnpm exec tsdown && pnpm run
   typecheck:dist` to check the built declarations through the `exports` map, then
   `pnpm exec vitest run --no-file-parallelism` for the whole suite. The suites
@@ -265,7 +270,7 @@ default and finish in a couple of minutes.
 | `zig-lint.yml` | `zig fmt --check --exclude zig-pkg src tests build.zig engine_tests.zig`                                                                                    |
 | `nix-lint.yml` | `nix fmt -- --check $(git ls-files '*.nix' \| grep -v '\.zon\.nix$')`                                                                                       |
 | `ts-test.yml`  | `pnpm build:binding && pnpm exec vitest run tests/protocol tests/compat/options`                                                                            |
-| `zig-test.yml` | `zig build test --summary all && pnpm test`                                                                                                                 |
+| `zig-test.yml` | `zig build test --summary all && zig build -Dtarget=x86_64-windows --release=safe && pnpm test`                                                             |
 | `autobahn.yml` | `pnpm build` then `node tests/autobahn/echo-server.mjs`; the suite runs in the action                                                                       |
 | `perf.yml`     | `pnpm build && pnpm bench`, or `pnpm build && pnpm bench --gate` for the verdict                                                                            |
 | `publish.yml`  | `pnpm run build:bindings -- --platform=<one of the six>`, then `pnpm exec vitest run --no-file-parallelism tests/binding/addon.test.ts tests/binding/codec` |
@@ -283,10 +288,12 @@ and `pnpm typecheck` and `pnpm test` for staged TypeScript files. The
 - Any gating workflow on a platform other than `ubuntu-24.04`.
   `publish.yml` builds and smoke-tests every published platform, but only on
   tag pushes: a pull request is gated on Linux alone.
-- The full suite and socket-opening tests on Windows. `publish.yml` builds
-  `win32-x64` on `windows-2025`, loads and round-trips frames through the addon,
-  and bundles it into the main package, but no pull-request gate runs the suite
-  there, and Tachyon's engine route is only runtime-tested on Linux.
+- The full suite and socket-opening tests on Windows. `zig-test.yml`
+  cross-compiles the Windows addons, and `publish.yml` builds the codec addon
+  and compiles the engine addon natively on `windows-2025`, loads and
+  round-trips frames through the codec addon, and bundles it into the main
+  package, but no gate runs the suite there, and Tachyon's engine route is only
+  runtime-tested on Linux.
 - `linux-arm64-musl`, `linux-arm-gnu`, `linux-arm-musl`, `freebsd-x64`,
   `android-arm64`, and every other Windows triple. A published ventiws ships
   addons for six targets (five optional binding packages plus the bundled

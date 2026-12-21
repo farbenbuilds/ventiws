@@ -42,9 +42,10 @@ function openEngineArtifact(path: string): CodecAddon {
   try {
     return openAddon(path);
   } catch (cause) {
-    throw Object.assign(new Error(unloadableAddonMessage(path, platform, arch, runtimeName())), {
-      cause,
-    });
+    throw Object.assign(
+      new Error(unloadableAddonMessage(path, platform, arch, undefined, runtimeName(), "engine")),
+      { cause },
+    );
   }
 }
 

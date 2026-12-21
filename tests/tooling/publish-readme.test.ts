@@ -21,7 +21,7 @@ const { platforms, bundled }: { platforms: string[]; bundled: string[] } = JSON.
 
 const optional = platforms.filter((platform) => !bundled.includes(platform));
 
-test("every optional binding ships the root README, including the packed tarball", () => {
+test("every optional binding ships the README and the packed main package bundles Windows", () => {
   const root = mkdtempSync(join(tmpdir(), "ventiws-publish-readme-"));
   const stage = join(root, "npm", "ventiws");
   const readme = "# ventiws release README\n";
@@ -29,7 +29,7 @@ test("every optional binding ships the root README, including the packed tarball
   try {
     writeFileSync(
       join(root, "package.json"),
-      JSON.stringify({ name: "ventiws", version: "9.9.9" }),
+      JSON.stringify({ name: "ventiws", version: "9.9.9", files: ["dist"] }),
     );
     writeFileSync(join(root, "README.md"), readme);
     writeFileSync(join(root, "LICENSE"), "MIT\n");
@@ -72,6 +72,41 @@ test("every optional binding ships the root README, including the packed tarball
 
     expect(packed.status).toBe(0);
     expect(packed.stdout).toBe(readme);
+
+    const mainDest = join(root, "main-pack");
+    mkdirSync(mainDest);
+    expect(spawnSync("pnpm", ["pack", "--pack-destination", mainDest], { cwd: stage }).status).toBe(
+      0,
+    );
+
+    const mainTarball = join(
+      mainDest,
+      readdirSync(mainDest).find((file) => file.endsWith(".tgz")) ?? "",
+    );
+
+    const listing = spawnSync("tar", ["-tzf", mainTarball], { encoding: "utf8" });
+
+    expect(listing.status).toBe(0);
+    const files = listing.stdout.split("\n").filter(Boolean);
+    expect(files).toContain("package/dist/ventiws-win32-x64.node");
+    expect(files.some((file) => file.includes("@ventiws/binding-win32-x64"))).toBe(false);
+    expect(files.some((file) => file.includes("npm/ventiws"))).toBe(false);
+
+    const packedManifest = spawnSync("tar", ["-xOzf", mainTarball, "package/package.json"], {
+      encoding: "utf8",
+    });
+
+    expect(packedManifest.status).toBe(0);
+
+    const manifest: { optionalDependencies?: Record<string, string> } = JSON.parse(
+      packedManifest.stdout,
+    );
+
+    expect(Object.keys(manifest.optionalDependencies ?? {}).sort()).toEqual(
+      optional.map((platform) => `@ventiws/binding-${platform}`).sort(),
+    );
+    expect(Object.keys(manifest.optionalDependencies ?? {})).toHaveLength(5);
+    expect(manifest.optionalDependencies?.["@ventiws/binding-win32-x64"]).toBeUndefined();
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

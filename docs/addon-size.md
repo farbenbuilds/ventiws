@@ -72,6 +72,8 @@ node scripts/build-bindings.mjs --platform=linux-x64-gnu
 stat -c '%s %n' npm/ventiws/@ventiws/binding-linux-x64-gnu/ventiws.node
 ```
 
-The arm64 and Darwin sizes are produced by their native publish shards; each
-shard builds on its own platform rather than cross-compiling from this host.
+The arm64, Darwin, and Windows sizes are produced by their native publish
+shards; each shard builds on its own platform rather than cross-compiling from
+this host. Windows x64's addon is bundled into the main package as
+`dist/ventiws-win32-x64.node` rather than published as a separate binding.
 `tests/tooling/package.test.ts` guards the public artifact ceiling.

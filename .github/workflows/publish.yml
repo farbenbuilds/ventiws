@@ -84,6 +84,12 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Compile the Windows engine addon
+        # Release shards build only the codec addon; compile the engine route natively
+        # so its Windows accept path cannot rot behind -Dengine-addon=false.
+        if: ${{ matrix.platform == 'win32-x64' }}
+        run: zig build --release=safe
+
       - name: Build the platform package
         run: node scripts/build-bindings.mjs --platform=${{ matrix.platform }}
 
