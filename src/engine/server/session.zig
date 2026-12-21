@@ -4,6 +4,7 @@ const std = @import("std");
 const tachyon = @import("tachyon");
 const compression = @import("compression.zig");
 const connection = @import("connection.zig");
+const connection_write = @import("connection_write.zig");
 const handshake = @import("handshake.zig");
 const inbound = @import("inbound.zig");
 const instance = @import("instance.zig");
@@ -17,17 +18,19 @@ pub fn serve(target: *instance.Instance, index: u32, generation: u32, stream: st
         stream.close(io);
         return;
     };
-    conn.attach_stream(io, stream);
 
     open(target, conn, io, stream) catch {
         finish(target, index, generation, conn, io, stream, false);
         return;
     };
-
     conn.write_mutex.lockUncancelable(io);
     conn.generation = generation;
     conn.active = true;
     conn.write_mutex.unlock(io);
+    connection_write.start(conn, io, generation) catch {
+        finish(target, index, generation, conn, io, stream, false);
+        return;
+    };
     target.sockets.open(index, generation);
     _ = target.emit_event(.{
         .kind = .connection_open,
@@ -40,9 +43,7 @@ pub fn serve(target: *instance.Instance, index: u32, generation: u32, stream: st
     while (true) {
         const collector = if (conn.collector) |*value| value else break;
         const frame = collector.read_frame(sink) catch |err| {
-            if (err == error.BufferTooShort or err == error.FrameTooLarge) {
-                fail_close(io, conn, generation, 1009);
-            }
+            if (read_close_code(err)) |code| fail_close(io, conn, generation, code);
             break;
         };
         if (frame.opcode == .close) break;
@@ -82,7 +83,7 @@ fn deliver(
         else
             conn.message_buffer[0..];
         const plain = codec.decompress(frame.payload, output) catch |err| {
-            fail_close(io, conn, generation, close_code(compression.close_error(err)));
+            fail_close(io, conn, generation, compression.close_code(err));
             return false;
         };
         if (frame.opcode == .text) {
@@ -110,8 +111,10 @@ fn finish(
     stream: std.Io.net.Stream,
     opened: bool,
 ) void {
-    conn.deactivate(io);
     _ = conn.take_stream(io);
+    stream.shutdown(io, .both) catch {};
+    connection_write.stop(conn, io);
+    conn.deactivate(io);
     if (conn.codec) |value| {
         value.destroy(std.heap.smp_allocator);
         conn.codec = null;
@@ -131,15 +134,12 @@ fn finish(
     });
 }
 fn fail_close(io: std.Io, conn: *connection.Connection, generation: u32, code: u16) void {
-    conn.send_close(io, generation, code, "") catch {};
+    connection_write.send_close_now(conn, io, generation, code, "");
 }
-
-fn close_code(err: tachyon.WebSocketError) u16 {
-    return switch (err) {
-        error.FrameTooLarge => 1009,
-        error.InvalidUTF8 => 1007,
-        else => 1002,
-    };
+fn read_close_code(err: tachyon.WebSocketError) ?u16 {
+    if (err == error.BufferTooShort) return 1009;
+    const status = tachyon.to_close_code(err) orelse return null;
+    return @backingInt(status);
 }
 
 fn within(slice: []const u8, region: []const u8) bool {

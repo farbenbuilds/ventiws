@@ -6,7 +6,7 @@ const std = @import("std");
 const tachyon = @import("tachyon");
 const capacities = @import("capacities.zig");
 const compression = @import("compression.zig");
-const payload = @import("../socket/payload.zig");
+const write_queue = @import("write_queue.zig");
 
 /// Fixed per-connection buffers, transport, and halves. Allocated once per slot
 /// and reused across generations; the write mutex protects every write transition.
@@ -23,6 +23,7 @@ pub const Connection = struct {
     write_close: [capacities.close_capacity]u8 = undefined,
     app_close: [capacities.close_capacity]u8 = undefined,
     tx_nodes: [capacities.tx_node_count]tachyon.zslay.FrameNode = undefined,
+    outbox: write_queue.Outbox = .{},
 
     transport: ?tachyon.NativeTransport = null,
     collector: ?tachyon.split.FragmentCollectorRead = null,
@@ -35,6 +36,7 @@ pub const Connection = struct {
     write_mutex: std.Io.Mutex = std.Io.Mutex.init,
     stream_lock: std.Io.Mutex = std.Io.Mutex.init,
     thread: ?std.Thread = null,
+    writer_thread: ?std.Thread = null,
 
     pub const Sink = struct {
         target: *Connection,
@@ -78,46 +80,6 @@ pub const Connection = struct {
         };
     }
 
-    pub fn send_data(
-        self: *Connection,
-        io: std.Io,
-        generation: u32,
-        kind: payload.Kind,
-        data: []const u8,
-    ) tachyon.WebSocketError!void {
-        self.write_mutex.lockUncancelable(io);
-        defer self.write_mutex.unlock(io);
-        if (!self.active or self.generation != generation) return error.ConnectionClosed;
-        const writer = if (self.writer) |*w| w else return error.ConnectionClosed;
-        var bytes: []const u8 = data;
-        var rsv1 = false;
-        if (self.codec) |codec| {
-            bytes = codec.compress(data, self.compressed[0..]) catch |err|
-                return compression.close_error(err);
-            rsv1 = true;
-        }
-        const opcode: tachyon.OpCode = if (kind == .text) .text else .binary;
-        const frame = tachyon.Frame.init_rsv1(true, opcode, rsv1, null, @constCast(bytes));
-        try writer.write_frame(frame);
-        try writer.flush();
-    }
-
-    pub fn send_close(
-        self: *Connection,
-        io: std.Io,
-        generation: u32,
-        code: u16,
-        reason: []const u8,
-    ) tachyon.WebSocketError!void {
-        self.write_mutex.lockUncancelable(io);
-        defer self.write_mutex.unlock(io);
-        if (!self.active or self.generation != generation) return error.ConnectionClosed;
-        const writer = if (self.writer) |*w| w else return error.ConnectionClosed;
-        const frame = tachyon.Frame.close(code, reason, self.app_close[0..]) catch
-            return error.InvalidLength;
-        try writer.write_frame(frame);
-        try writer.flush();
-    }
     pub fn attach_stream(self: *Connection, io: std.Io, stream: std.Io.net.Stream) void {
         self.stream_lock.lockUncancelable(io);
         defer self.stream_lock.unlock(io);

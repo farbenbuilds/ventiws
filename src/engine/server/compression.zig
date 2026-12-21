@@ -20,6 +20,15 @@ pub fn close_error(err: Error) tachyon.WebSocketError {
     };
 }
 
+/// Close code for an inbound compressed payload failure.
+pub fn close_code(err: Error) u16 {
+    return switch (err) {
+        error.MessageTooLarge, error.OutputTooShort => 1009,
+        error.InvalidCompressedData, error.CompressionFailed => 1007,
+        error.AliasedBuffer, error.UnsupportedWindowBits, error.SizeOverflow => 1002,
+    };
+}
+
 /// Caller-owned deflater and inflater paired with the one connection.
 pub const Codec = struct {
     deflater_storage: tachyon.DeflaterStorage = undefined,

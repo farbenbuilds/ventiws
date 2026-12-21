@@ -3,6 +3,7 @@
 //! rather than a stale dereference. JavaScript memory is never retained.
 
 const napi = @import("napi-zig");
+const connection_write = @import("../server/connection_write.zig");
 const instance = @import("../server/instance.zig");
 const payload = @import("../socket/payload.zig");
 const status = @import("../socket/status.zig");
@@ -45,7 +46,9 @@ pub fn close_socket(
     };
     const result = target.sockets.close(handle.index, handle.generation, code, reason);
     if (result == .ok) {
-        if (target.connection_at(handle.index)) |conn| conn.send_close(target.io.io(), handle.generation, code, reason) catch {};
+        if (target.connection_at(handle.index)) |conn| {
+            connection_write.request_close(conn, target.io.io(), handle.generation, code, reason);
+        }
     }
     return @backingInt(result);
 }

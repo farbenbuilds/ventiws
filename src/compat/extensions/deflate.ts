@@ -1,5 +1,4 @@
-/// `permessage-deflate` both ways under `ws`'s rules. Tachyon's native codec emits
-/// valid DEFLATE for every negotiated 8..15-bit window, so windows are echoed.
+/// `permessage-deflate` both ways under `ws`'s rules; Tachyon emits valid DEFLATE for every window.
 
 import type { NormalizedPerMessageDeflate } from "../../types/options";
 import { isNumberValue } from "../scalars";
@@ -93,9 +92,13 @@ function answerAsServer(options: NormalizedPerMessageDeflate, offer: Normalized)
     ? options.serverMaxWindowBits
     : offer.server_max_window_bits;
 
-  const clientWindow = isNumberValue(options.clientMaxWindowBits)
-    ? options.clientMaxWindowBits
-    : undefined;
+  const clientConfigured = options.clientMaxWindowBits;
+
+  const clientWindow = isNumberValue(clientConfigured)
+    ? clientConfigured
+    : clientConfigured !== false && isNumberValue(offer.client_max_window_bits)
+      ? offer.client_max_window_bits
+      : undefined;
 
   const parameters: DeflateParameters = { ...NO_CONTEXT_TAKEOVER };
 

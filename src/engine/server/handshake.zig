@@ -1,5 +1,6 @@
 //! Server-side HTTP upgrade over Tachyon's strict handshake and split halves.
-//! The request is validated and the 101 is written only after storage checks.
+//! Validation, split construction, codec allocation, and collector setup all finish
+//! before the 101 is written; invalid upgrades receive an HTTP error response.
 
 const std = @import("std");
 const tachyon = @import("tachyon");
@@ -14,9 +15,14 @@ pub fn perform(target: *instance.Instance, conn: *connection.Connection) !void {
     const transport = if (conn.transport) |*value| value else return error.InvalidState;
     const reader = transport.reader();
     const writer = transport.writer();
-    const incoming = tachyon.upgrade.incoming(reader, conn.head[0..]) catch
+    const incoming = tachyon.upgrade.incoming(reader, conn.head[0..]) catch |err| {
+        reject_request(writer, err);
         return error.InvalidHandshake;
-    if (!path_matches(incoming.request.head, target.config.path_slice())) return error.InvalidPath;
+    };
+    if (!path_matches(incoming.request.head, target.config.path_slice())) {
+        reject(writer, 404, "Not Found", "");
+        return error.InvalidPath;
+    }
 
     var extensions = tachyon.handshake.Extensions{};
     if (target.config.limits.permessage_deflate) {
@@ -31,20 +37,50 @@ pub fn perform(target: *instance.Instance, conn: *connection.Connection) !void {
             .auto_pong = true,
             .writev = true,
             .writev_threshold = 1024,
-            .max_message_size = target.config.limits.max_message_bytes,
+            // Tachyon's limit is exclusive; the session enforces the inclusive cap.
+            .max_message_size = @as(usize, target.config.limits.max_message_bytes) + 1,
             .backpressure = null,
             .allow_rsv1 = extensions.permessage_deflate != null,
         },
     };
-    const upgraded = incoming.upgrade_with_extensions(reader, writer, conn.split_storage(), config, extensions) catch
+    var split = tachyon.after_handshake_split(reader, writer, conn.split_storage(), config) catch
+        return error.InvalidHandshake;
+    if (extensions.permessage_deflate != null) {
+        const compressed = tachyon.max_compressed_len(target.config.limits.max_message_bytes) catch
+            target.config.limits.max_message_bytes;
+        if (compressed > target.config.limits.max_message_bytes) split.write.set_max_message_size(compressed);
+    }
+
+    var codec: ?*compression.Codec = null;
+    if (extensions.permessage_deflate) |offer| {
+        codec = try compression.Codec.create(std.heap.smp_allocator, offer);
+    }
+    errdefer if (codec) |value| value.destroy(std.heap.smp_allocator);
+    const collector = tachyon.split.FragmentCollectorRead.init(split.read, conn.message_buffer[0..]) catch
         return error.InvalidHandshake;
 
-    if (extensions.permessage_deflate) |offer| {
-        conn.codec = try compression.Codec.create(std.heap.smp_allocator, offer);
-    }
-    conn.collector = tachyon.split.FragmentCollectorRead.init(upgraded.websocket.read, conn.message_buffer[0..]) catch
+    tachyon.write_response_with_extensions(writer, incoming.request.key, extensions) catch
         return error.InvalidHandshake;
-    conn.writer = upgraded.websocket.write;
+    writer.flush() catch return error.InvalidHandshake;
+    conn.codec = codec;
+    conn.collector = collector;
+    conn.writer = split.write;
+}
+
+fn reject_request(writer: *std.Io.Writer, err: tachyon.WebSocketError) void {
+    switch (err) {
+        error.InvalidSecWebsocketVersion => reject(writer, 426, "Upgrade Required", "Sec-WebSocket-Version: 13\r\n"),
+        error.BufferTooShort => reject(writer, 431, "Request Header Fields Too Large", ""),
+        else => reject(writer, 400, "Bad Request", ""),
+    }
+}
+
+fn reject(writer: *std.Io.Writer, status: u16, text: []const u8, extra: []const u8) void {
+    writer.print(
+        "HTTP/1.1 {d} {s}\r\n{s}Connection: close\r\nContent-Length: {d}\r\nContent-Type: text/plain\r\n\r\n{s}",
+        .{ status, text, extra, text.len, text },
+    ) catch return;
+    writer.flush() catch {};
 }
 
 /// Matches the request target against the configured route path.
