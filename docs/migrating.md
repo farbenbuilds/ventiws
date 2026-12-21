@@ -43,8 +43,8 @@ enforced per connection, up to 100 MiB, and a peer that sends more gets close co
 a connection costs what it sends rather than what it is allowed to send.
 
 The engine route is separate and still compiled: `message_capacity` is a `comptime`
-constant of 64 KiB in `src/engine/server/capacities.zig`, the Autobahn suite's largest
-group-1 payload, and a larger frame is refused with 1009. `maxPayload` does not raise
+constant of 64 KiB in `src/engine/server/capacities.zig`, and a larger frame is
+refused with 1009. `maxPayload` does not raise
 it. It is reported rather than restated, so a caller can read the number:
 
 ```ts
@@ -141,6 +141,5 @@ per-platform codec addon.
 pnpm build         # addon and bundle for the benchmark facade
 pnpm test          # every suite, after rebuilding the addon
 pnpm test:compat   # the side-by-side conformance suites only
-pnpm test:autobahn # the RFC 6455 suite, needs a Docker-capable host
 pnpm bench         # measured echo throughput against ws on this host
 ```

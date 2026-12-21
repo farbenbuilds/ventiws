@@ -16,7 +16,7 @@ no memory or security defect remains.
 | `nix-lint.yml` | Nix formatting                                            | push and pull request on `**.nix`, `flake.lock`, `.github/workflows/nix-lint.yml`, manual                 | `nix fmt -- --check` over tracked `.nix` files except `.zon.nix`                             |
 | `ts-test.yml`  | Unit and boundary tests                                   | push and pull request to `main` on a JS/TS or config path, manual                                         | `pnpm build:binding`, then `tests/protocol` and `tests/compat/options`                       |
 | `zig-test.yml` | Zig unit tests, Binding lifecycle tests                   | push and pull request on Zig, `src/`, `tests/`, `scripts/`, or config/manifest paths, manual              | `zig build test --summary all`; `pnpm build:binding`, `tsdown`, `typecheck:dist`, full suite |
-| `autobahn.yml` | Autobahn engine gate, RFC 6455 conformance                | push and pull request on Zig, manifest, harness, or toolchain paths; weekly; manual                       | the committed known-failure baseline                                                         |
+| `autobahn.yml` | RFC 6455 conformance matrix                               | push and pull request on Zig, manifest, `src/`, harness, or toolchain paths; weekly; manual               | the pinned action's `fail-on: failed` verdict over the full 517-case selection               |
 | `perf.yml`     | Echo throughput across five implementations               | push and PR on Zig, `bench/`, or toolchain paths (manifest and package on PR); nightly; manual            | nothing: it reports, and trusted `main` runs publish a durable record                        |
 | `bump.yml`     | Advance the version, push the tag                         | push to `main`, manual                                                                                    | nothing: it commits the version and starts the publish                                       |
 | `publish.yml`  | Platform build matrix, publish to npm, repair latest tags | a `v*` tag or manual version dispatch                                                                     | every platform builds and its addon loads and round-trips frames on tag pushes               |
@@ -179,44 +179,26 @@ divergences that already exist are written up in
 
 ## Autobahn
 
-`autobahn.yml` has two jobs. `gate` costs about 25 seconds and needs no
-toolchain beyond Node: it checks out full history, restores the commit the suite
-last passed on this ref from `.autobahn-watermark`, and diffs against it. Nothing
-engine-relevant in the delta skips `fuzzing-client`. The two are separate jobs
-because a skipped job renders grey with a reason and still satisfies a required
-check, where a skipped step renders green and reads as a pass. Add `Autobahn
-engine gate` to branch protection alongside the suite, or a failing gate leaves
-the suite skipped rather than failed.
+`autobahn.yml` is one job expanded into a four-entry matrix. Each entry builds
+the public bundle and addon, then hands the target to the SHA-pinned
+`farbenbuilds/autobahn-action` (v1.0.3), which starts the fuzzing container,
+probes `tests/autobahn/echo-server.mjs`, and owns the verdict. The slices are
+groups 1-7 and 9-11, then 12, 13.1-13.3, and 13.4-13.7; their union is the full
+517-case selection with no exclusions. `fail-fast: false` keeps every slice
+running, and `fail-on: failed` fails its job on any failed case. Group 13 is
+split because the full `13.*` selection exited 137 while `12.*` passed all 90
+cases, and `11.*` folds into core because the suite selects no cases there.
 
-`fuzzing-client` builds the addon, runs `tests/autobahn/preflight.ts` to prove
-the addon loads, pulls the fuzzing client by digest, and runs
-`node tests/autobahn/run.ts --full` with `AUTOBAHN_SHARDS=4`, so every run is the
-full 517-case selection. The target negotiates permessage-deflate, so the two
-deflate groups are measured rather than reported UNIMPLEMENTED; the local
-`pnpm test:autobahn` still defaults to the faster framing selection, which omits
-those 216 cases. The scheduled and manual runs remain the weekly refresh of the
-report. A run that passes writes its commit to the watermark cache, so a red
-run is retried on the next push rather than recorded as tested. The report is
-uploaded on every outcome, including failure.
+The target is a standalone `WebSocketServer` from the built `ventiws` package with
+`permessage-deflate` enabled; it echoes every message with its original opcode and
+does not use the development engine route. Each slice appends its report to the
+step summary, annotates failures, and uploads its raw report as
+`autobahn-report-<slice>`. There is no baseline, diff gate, shard plan, or local
+runner between the suite and the verdict. The scheduled and manual runs remain the
+weekly refresh of the report.
 
-The gate is a regression gate, not an exclusion list. Any failure outside
-`tests/autobahn/baseline.json` fails the run, and a baseline entry that starts
-passing fails the run until the list is shortened, so the list can only shrink.
-Every case is still classified and counted, a case above the engine's compiled
-message capacity is reported as `skipped-capacity` rather than as a pass or a
-failure, and a truncated or foreign report fails on its totals. `NON-STRICT` is
-tolerated because the fully conformant `ws` reference report carries it.
-
-Sharding runs in-process: four concurrent fuzzing clients against four targets,
-with each shard owning whole case groups so the union is the case set one
-unsplit selection would pick. `tests/autobahn/shard-plan.test.ts` and
-`tests/autobahn/shard-reports.test.ts` hold the partition and report assembly,
-and `tests/autobahn/diff-gate.test.ts` holds the gate's path filter and the
-workflow's to each other.
-
-The recorded run, the per-group causes, and the procedure for re-recording the
-baseline are in [COMPATIBILITY.md](COMPATIBILITY.md#rfc-6455-conformance) and
-[docs/compliance.md](docs/compliance.md#re-recording-the-autobahn-baseline).
+The recorded run and per-group notes are in
+[COMPATIBILITY.md](COMPATIBILITY.md#rfc-6455-conformance).
 
 ## Benchmark
 
@@ -270,14 +252,14 @@ the build is seconds.
 | `ts-lint.yml`  | `pnpm typecheck`, two full `tsc` programs                                  |
 | `ts-test.yml`  | the addon build, on a cold Zig cache                                       |
 | `zig-test.yml` | the addon build, on a cold Zig cache                                       |
-| `autobahn.yml` | the addon build; the suite itself is seconds                               |
+| `autobahn.yml` | the public build; the suite itself is seconds                              |
 | `perf.yml`     | `pnpm build`, addon plus bundle plus dts                                   |
 | `zig-lint.yml` | `zig fmt --check` over `src`, `tests`, `build.zig`, and `engine_tests.zig` |
 | `nix-lint.yml` | the Nix install, once per runner                                           |
 | `publish.yml`  | the platform builds, one per target, on a cold Zig cache                   |
 
-`autobahn.yml` sets `timeout-minutes: 60` on the suite job and `5` on the gate
-for the cold path, not the warm one; `perf.yml` sets `45`. The rest use the
+`autobahn.yml` sets `timeout-minutes: 60` for the cold build path, and the
+action's suite timeout is 1500 seconds; `perf.yml` sets `45`. The rest use the
 default and finish in a couple of minutes.
 
 ## Running a gate locally
@@ -289,7 +271,7 @@ default and finish in a couple of minutes.
 | `nix-lint.yml` | `nix fmt -- --check $(git ls-files '*.nix' \| grep -v '\.zon\.nix$')`                                                                                        |
 | `ts-test.yml`  | `pnpm build:binding && pnpm exec vitest run tests/protocol tests/compat/options`                                                                             |
 | `zig-test.yml` | `zig build test --summary all && pnpm test`                                                                                                                  |
-| `autobahn.yml` | `pnpm test:autobahn`, or `pnpm test:autobahn -- --full`; needs Docker                                                                                        |
+| `autobahn.yml` | `pnpm build` then `node tests/autobahn/echo-server.mjs`; the suite runs in the action                                                                        |
 | `perf.yml`     | `pnpm build && pnpm bench`, or `pnpm build && pnpm bench --gate` for the verdict                                                                             |
 | `publish.yml`  | `pnpm run build:bindings -- --platform=<one of the five>`, then `pnpm exec vitest run --no-file-parallelism tests/binding/addon.test.ts tests/binding/codec` |
 

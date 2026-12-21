@@ -99,10 +99,10 @@ uses the same codec over `http.ClientRequest`.
 
 **The engine route is Tachyon's.** Tachyon binds its own listener and routes its
 own `WebSocket` over the server and socket handles in
-`src/binding/{server,socket}.ts`. It is reached only from `tests/binding/`,
-`tests/autobahn/`, and `bench/`: the public `ws` surface cannot use it, because
-the engine route owns its own listener and a connection thread, while the facade
-is built on Node's `http.Server` and `upgrade`.
+`src/binding/{server,socket}.ts`. It is reached only from `tests/binding/` and
+`bench/`: the public `ws` surface cannot use it, because the engine route owns
+its own listener and a connection thread, while the facade is built on Node's
+`http.Server` and `upgrade`.
 
 The routes are different native artifacts. The published `ventiws.node` carries
 only the codec route: Tachyon's codec and deflate primitives, with its

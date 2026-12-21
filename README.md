@@ -120,18 +120,18 @@ Option defaults match `ws`: `maxPayload` 100 MiB, `maxFragments` 16384, and
 `closeTimeout` 30000 ms. The itemised matrix, with the owner module and the
 evidence test behind every row, is [COMPATIBILITY.md](COMPATIBILITY.md).
 
-| Area                                                                                | State                                                                                                                                                            |
-| ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `WebSocketServer`: options, events, `handleUpgrade`, `shouldHandle`, `verifyClient` | Works, compared property for property against `ws`                                                                                                               |
-| Server-side `WebSocket`: properties, `on*` and DOM handlers, ready states           | Works, with exactly-once `close`                                                                                                                                 |
-| `WebSocket` client: `net` and `tls`, redirects, `ws+unix:`, `unexpected-response`   | Works against a real `ws` server                                                                                                                                 |
-| `send`, fragmentation, `binaryType`, `ping`/`pong`, close codes                     | Works both directions; `maxPayload` and `maxFragments` are enforced per connection                                                                               |
-| `permessage-deflate`                                                                | Works for every RFC 7692 window 8..15; context takeover is declined in both directions ([why](COMPATIBILITY.md#shared-with-the-engine))                          |
-| `createWebSocketStream`, `clientTracking`, `server.options`                         | Works, including the `WebSocket` class option                                                                                                                    |
-| Engine route message cap, 64 KiB                                                    | A property of the build. [Two limits](#two-limits-worth-knowing)                                                                                                 |
-| Engine route inbound ring, 64 messages                                              | Excess is dropped and counted. Same section                                                                                                                      |
-| RFC 6455 Autobahn suite                                                             | Regression gate; 414 of 422 evaluated cases pass in the full selection, 268 evaluated in the framing selection ([matrix](COMPATIBILITY.md#rfc-6455-conformance)) |
-| Client redirects, downgrade refusal, `origin`, `handshakeTimeout`                   | Works against a real `ws` peer, with compat coverage ([matrix](COMPATIBILITY.md#stream-and-client))                                                              |
+| Area                                                                                | State                                                                                                                                   |
+| ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `WebSocketServer`: options, events, `handleUpgrade`, `shouldHandle`, `verifyClient` | Works, compared property for property against `ws`                                                                                      |
+| Server-side `WebSocket`: properties, `on*` and DOM handlers, ready states           | Works, with exactly-once `close`                                                                                                        |
+| `WebSocket` client: `net` and `tls`, redirects, `ws+unix:`, `unexpected-response`   | Works against a real `ws` server                                                                                                        |
+| `send`, fragmentation, `binaryType`, `ping`/`pong`, close codes                     | Works both directions; `maxPayload` and `maxFragments` are enforced per connection                                                      |
+| `permessage-deflate`                                                                | Works for every RFC 7692 window 8..15; context takeover is declined in both directions ([why](COMPATIBILITY.md#shared-with-the-engine)) |
+| `createWebSocketStream`, `clientTracking`, `server.options`                         | Works, including the `WebSocket` class option                                                                                           |
+| Engine route message cap, 64 KiB                                                    | A property of the build. [Two limits](#two-limits-worth-knowing)                                                                        |
+| Engine route inbound ring, 64 messages                                              | Excess is dropped and counted. Same section                                                                                             |
+| RFC 6455 Autobahn suite                                                             | The full 517-case selection runs across four action matrix slices, with no exclusions ([matrix](COMPATIBILITY.md#rfc-6455-conformance)) |
+| Client redirects, downgrade refusal, `origin`, `handshakeTimeout`                   | Works against a real `ws` peer, with compat coverage ([matrix](COMPATIBILITY.md#stream-and-client))                                     |
 
 ## Two limits worth knowing
 
@@ -161,7 +161,6 @@ from the package entry, so the compiled numbers are readable at runtime.
 pnpm build
 pnpm test
 pnpm test:compat
-pnpm test:autobahn
 pnpm bench
 pnpm typecheck
 pnpm lint

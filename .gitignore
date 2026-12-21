@@ -33,7 +33,7 @@ examples/**/yarn.lock
 
 # generated run output
 bench/results/*.json
-tests/autobahn/reports/
+autobahn-reports/
 
 # build artifacts
 *.o

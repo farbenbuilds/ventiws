@@ -66,13 +66,14 @@ of ventiws.
 Node owns the transport and a pure Zig frame codec owns the framing on the public
 surface; the split is recorded as [ADR 0001](docs/adr/0001-transport-and-framing-ownership.md).
 The development engine route runs Tachyon's own listener and split connection
-layer for the Autobahn and benchmark routes (`tests/binding/socket.test.ts`), and
-the upgrade route runs on the codec through `src/engine/ffi/codec_*.zig` and
-`src/compat/socket/codec-*.ts`. The client is the other half of the same decision:
-`new WebSocket(address)` opens an `http.ClientRequest`, checks every field of the
-101 rather than its status, and hands the socket to a codec opened in the client
-role, because a client masks and a server must not. `http.request` rather than a
-hand-written request line, because the three client-only events are its events.
+layer for the benchmark route (`tests/binding/socket.test.ts`), and the upgrade
+route the public surface and the Autobahn target use runs on the codec through
+`src/engine/ffi/codec_*.zig` and `src/compat/socket/codec-*.ts`. The client is the
+other half of the same decision: `new WebSocket(address)` opens an
+`http.ClientRequest`, checks every field of the 101 rather than its status, and
+hands the socket to a codec opened in the client role, because a client masks and
+a server must not. `http.request` rather than a hand-written request line, because
+the three client-only events are its events.
 
 ## Engine capacity limits
 
@@ -122,8 +123,13 @@ rows make is checkable rather than restated. A hardcoded TypeScript copy is how 
 cap came to be 64 KiB in the engine while a test still asserted 32 KiB and passed.
 
 `pnpm bench` refuses a payload above the ceiling instead of comparing absent
-against present, and `tests/autobahn/` reports capacity-blocked cases as
-`skipped-capacity` rather than folding them into a pass or a failure.
+against present. The codec route the public surface and the Autobahn target use
+is bounded by each connection's `maxPayload`, not by this constant.
+
+The codec route's compiled fragment ceiling is 65537, enough for the Autobahn
+4 MiB / 64-byte case (65536 frames plus a possible empty final frame) to opt in.
+The `maxFragments` default stays `ws`'s 16384, and a peer above the configured
+value is still closed 1008.
 
 ## Shared with the engine
 
@@ -164,61 +170,21 @@ difference from `ws` that is deliberate rather than a surface to build.
 
 ## RFC 6455 conformance
 
-The gate is a regression gate over the cases `tests/autobahn/baseline.json` lists.
-A failure outside the list fails the run, and a listed case that starts passing is
-reported and fails the run until the list is shortened. Drift is only ever reported
-for a listed id, so the gate constrains the listed cases and nothing else: a case
-that was never listed and starts passing produces no violation, and no baseline
-needs regenerating for it. A listed case that a protocol fix moves does need a
-regenerated baseline, which takes one recorded run of the digest-pinned suite on a
-Docker-capable host.
+`autobahn.yml` runs the SHA-pinned `farbenbuilds/autobahn-action` against the
+built public `WebSocketServer` echo target in `tests/autobahn/echo-server.mjs`.
+The target enables `permessage-deflate` and echoes each message with its original
+opcode, so the suite measures the shipped codec route rather than the development
+engine route.
 
-**Current state, from `.github/workflows/autobahn.yml` run 36735219994, recorded in
-`tests/autobahn/baseline.json`:** the full 517-case selection ran because the
-Autobahn target now negotiates `permessage-deflate`; 414 of 422 evaluated cases
-passed, 7 non-strict, 8 failed, and 95 are capacity-blocked. The eight failures
-are the group-9 rate cases below.
-
-| Group | Failing | What the report says                                                                                                                                                                                                                                                                                                                                                               |
-| ----- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 9     | 8       | Rate rather than conformance: each case sends 1000 messages as fast as the peer will take them, and the suite marks the case failed when the agent cannot sustain the rate. The boundary is the payload size, not the message cap, because group 1's 65536-byte cases pass. The inbound ring holds 64 messages and the Node main thread drains it, so a burst outruns the consumer |
-
-Groups 12 and 13 left the baseline in the same run: all 132 previously listed
-deflate cases passed once the target negotiated the extension, and the two rows
-that still fail (`12.4.9`, `12.4.14`) are capacity-blocked rather than listed,
-because group 12's dataset 4 slices a decoded string by code points and its
-65536-code-point row encodes to up to 65563 UTF-8 bytes.
-
-`permessage_deflate` crosses `NativeServerConfig` in `src/binding/native.ts`,
-`RawConfig` and `Limits` in `src/engine/server/options.zig` carry it, and the
-Autobahn target enables it in `tests/autobahn/target.ts`
-(`permessageDeflate: true`). Tachyon's handshake selects the extension and the
-codec builds the paired deflate storage only for a negotiated connection:
-
-```zig
-// src/engine/server/handshake.zig
-if (target.config.limits.permessage_deflate) {
-    extensions = tachyon.handshake.select_permessage_deflate_offers(
-        incoming.request.offers,
-        .{},
-    ) catch .{};
-}
-```
-
-```zig
-// src/engine/server/handshake.zig
-const config = tachyon.split.Config{
-    .role = .server,
-    .options = .{
-        // ...
-        .allow_rsv1 = extensions.permessage_deflate != null,
-    },
-};
-```
-
-`src/engine/server/compression.zig` creates the Tachyon `Deflater` and `Inflater`
-storage only when the handshake selected `permessage-deflate`, so a server that
-does not enable the extension pays nothing for it.
+Every matrix entry selects one disjoint slice: groups 1-7 and 9-11, then 12,
+13.1-13.3, and 13.4-13.7, so the union is the full 517-case selection with no
+exclusions.
+`fail-fast: false` keeps every slice running, and `fail-on: failed` fails the job
+on any failed case. The action starts the fuzzing container, owns the verdict,
+annotates failures, and uploads each slice's raw report as
+`autobahn-report-<slice>`. There is no committed baseline, diff gate, shard plan,
+or local runner between the suite and the verdict, so a regression cannot be
+reclassified into a pass.
 
 A PyPI install of the suite is not a substitute for the digest-pinned image: the
 published package is a broken Python 2 relic, and a `2to3` port of the `v25.10.1`
@@ -399,35 +365,34 @@ The other three are a kept difference, and none is a gap:
 
 ## Verification surface
 
-| Suite                                                         | Purpose                                                                                                             | Status |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------ |
-| `tests/binding/addon.test.ts`                                 | Native build, addon load, engine version round-trip                                                                 | done   |
-| `tests/binding/**`                                            | Lifecycle, connection slab, codec framing/refusals, addon loading, and artifact split                               | done   |
-| `tests/binding/socket.test.ts`                                | Native socket sends, pause/resume, stale handles, and inbound drop accounting                                       | done   |
-| `tests/compat/api-surface.test.ts`                            | Constructor statics, coded errors, DOM listeners, and the server `url` divergence                                   | done   |
-| `tests/compat/socket/*.test.ts`                               | Upgrade-route framing, events, limits, close, send reporting, and deflate                                           | done   |
-| `tests/compat/server/*.test.ts`                               | Server lifecycle and HTTP upgrade policy                                                                            | done   |
-| `tests/compat/options/*.test.ts`                              | Option normalization and compiled ceilings                                                                          | done   |
-| `tests/compat/extensions/*.test.ts`                           | RFC 7692 grammar and negotiation                                                                                    | done   |
-| `tests/compat/client/**`                                      | Client handshake, frames, redirects, transport, close, and backpressure against a real `ws` server or scripted peer | done   |
-| `tests/protocol/**`                                           | Close code and reason predicates                                                                                    | done   |
-| `tests/logging/logger.test.ts`                                | Logger record format, toggle, environment switch, disabled path, and splash bytes                                   | done   |
-| `tests/conformance/upgrade.conformance.test.ts`               | Handshake responses compared byte-for-byte against `ws`                                                             | done   |
-| `tests/conformance/close-control.conformance.test.ts`         | Close reasons, code-less close, send-after-close, and control-frame cap compared against `ws`                       | done   |
-| `tests/conformance/send-options.conformance.test.ts`          | `binary`, `fin`, `compress`, and `mask` send options compared against `ws`                                          | done   |
-| `tests/conformance/send-payloads.conformance.test.ts`         | `Blob`, compressed payloads, and fragment boundaries compared against `ws`                                          | done   |
-| `tests/conformance/stream.conformance.test.ts`                | Duplex adapter behavior compared against `ws`                                                                       | done   |
-| `tests/conformance/client-handshake.conformance.test.ts`      | Client subprotocols and constructor overloads compared against `ws`                                                 | done   |
-| `tests/conformance/client-refusal.conformance.test.ts`        | Refused dials and code-less close compared against `ws`                                                             | done   |
-| `tests/conformance/binary-type*.conformance.test.ts`          | `binaryType` conversion and fragmentation compared against `ws`                                                     | done   |
-| `tests/conformance/options.conformance.test.ts`               | Listen-target and subprotocol validation compared against `ws`                                                      | done   |
-| `tests/compat/socket/refusals.test.ts`                        | The `WS_ERR_*` code, constructor, message, and close code of a refused frame, over real frames                      | done   |
-| `tests/tooling/lint.test.ts`                                  | Anti-slop rule enablement, upstream `napi-zig`/Tachyon pins, and local OOP rule tests                               | done   |
-| `tests/tooling/conventions.test.ts`                           | Comment-budget and commit-message conventions                                                                       | done   |
-| `tests/types/**`                                              | Compile-time public surface, every event-map entry, state records                                                   | done   |
-| `tests/declarations/**`                                       | Built declarations through the package `exports` map                                                                | done   |
-| `tests/conformance/**`                                        | The same scenario run against `ws` and ventiws, comparing observable behavior                                       | done   |
-| `bench/**`                                                    | Measured echo throughput against `ws` on the same host, with provenance                                             | done   |
-| `tests/autobahn/**`                                           | RFC 6455 conformance through the digest-pinned fuzzing client                                                       | done   |
-| `tests/autobahn/{shard-plan,shard-reports,diff-gate}.test.ts` | The shard partition, the weight table's self-check, the skip decision, and the flag parser                          | done   |
-| `tests/socket/connections_test.zig`                           | The payload boundary with two live connections, which the Autobahn suite cannot reproduce                           | done   |
+| Suite                                                    | Purpose                                                                                                             | Status |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------ |
+| `tests/binding/addon.test.ts`                            | Native build, addon load, engine version round-trip                                                                 | done   |
+| `tests/binding/**`                                       | Lifecycle, connection slab, codec framing/refusals, addon loading, and artifact split                               | done   |
+| `tests/binding/socket.test.ts`                           | Native socket sends, pause/resume, stale handles, and inbound drop accounting                                       | done   |
+| `tests/compat/api-surface.test.ts`                       | Constructor statics, coded errors, DOM listeners, and the server `url` divergence                                   | done   |
+| `tests/compat/socket/*.test.ts`                          | Upgrade-route framing, events, limits, close, send reporting, and deflate                                           | done   |
+| `tests/compat/server/*.test.ts`                          | Server lifecycle and HTTP upgrade policy                                                                            | done   |
+| `tests/compat/options/*.test.ts`                         | Option normalization and compiled ceilings                                                                          | done   |
+| `tests/compat/extensions/*.test.ts`                      | RFC 7692 grammar and negotiation                                                                                    | done   |
+| `tests/compat/client/**`                                 | Client handshake, frames, redirects, transport, close, and backpressure against a real `ws` server or scripted peer | done   |
+| `tests/protocol/**`                                      | Close code and reason predicates                                                                                    | done   |
+| `tests/logging/logger.test.ts`                           | Logger record format, toggle, environment switch, disabled path, and splash bytes                                   | done   |
+| `tests/conformance/upgrade.conformance.test.ts`          | Handshake responses compared byte-for-byte against `ws`                                                             | done   |
+| `tests/conformance/close-control.conformance.test.ts`    | Close reasons, code-less close, send-after-close, and control-frame cap compared against `ws`                       | done   |
+| `tests/conformance/send-options.conformance.test.ts`     | `binary`, `fin`, `compress`, and `mask` send options compared against `ws`                                          | done   |
+| `tests/conformance/send-payloads.conformance.test.ts`    | `Blob`, compressed payloads, and fragment boundaries compared against `ws`                                          | done   |
+| `tests/conformance/stream.conformance.test.ts`           | Duplex adapter behavior compared against `ws`                                                                       | done   |
+| `tests/conformance/client-handshake.conformance.test.ts` | Client subprotocols and constructor overloads compared against `ws`                                                 | done   |
+| `tests/conformance/client-refusal.conformance.test.ts`   | Refused dials and code-less close compared against `ws`                                                             | done   |
+| `tests/conformance/binary-type*.conformance.test.ts`     | `binaryType` conversion and fragmentation compared against `ws`                                                     | done   |
+| `tests/conformance/options.conformance.test.ts`          | Listen-target and subprotocol validation compared against `ws`                                                      | done   |
+| `tests/compat/socket/refusals.test.ts`                   | The `WS_ERR_*` code, constructor, message, and close code of a refused frame, over real frames                      | done   |
+| `tests/tooling/lint.test.ts`                             | Anti-slop rule enablement, upstream `napi-zig`/Tachyon pins, and local OOP rule tests                               | done   |
+| `tests/tooling/conventions.test.ts`                      | Comment-budget and commit-message conventions                                                                       | done   |
+| `tests/types/**`                                         | Compile-time public surface, every event-map entry, state records                                                   | done   |
+| `tests/declarations/**`                                  | Built declarations through the package `exports` map                                                                | done   |
+| `tests/conformance/**`                                   | The same scenario run against `ws` and ventiws, comparing observable behavior                                       | done   |
+| `bench/**`                                               | Measured echo throughput against `ws` on the same host, with provenance                                             | done   |
+| `tests/autobahn/**`                                      | RFC 6455 conformance through the digest-pinned fuzzing client                                                       | done   |
+| `tests/socket/connections_test.zig`                      | The payload boundary with two live connections, which the Autobahn suite cannot reproduce                           | done   |

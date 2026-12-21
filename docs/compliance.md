@@ -58,8 +58,8 @@ Two socket routes, and the tables name one or the other throughout:
   `src/compat/socket/attach.ts`, and hands its bytes to the Zig frame codec in
   `src/compat/socket/codec-inbound.ts`. This is the route every public surface reaches.
 - **engine route**: a socket created by `attachNativeSocket`, which the facade's
-  constructors never call. It is exercised by `tests/binding/`, `tests/autobahn/`, and
-  `bench/`, and it is where Tachyon's own RFC 6455 engine is measured.
+  constructors never call. It is exercised by `tests/binding/` and `bench/`, and
+  it is where Tachyon's own RFC 6455 engine is measured.
 
 Node keeps the transport and the Zig codec keeps the framing on the public codec
 route and in the client role; the development engine route instead binds its own
@@ -72,11 +72,18 @@ must not. The rejected alternatives are in
 when it is short of `ws` behaviour rather than short of evidence, and the section says
 which of the two it is.
 
-## Re-recording the Autobahn baseline
+## Running the Autobahn suite
 
-`node tests/autobahn/run.ts --from-report PATH` reads an existing
-`servers/index.json` and produces the same summary and the same exit code a full run
-does, with no container, no target, and no network. Recording that report is the
-part that needs the digest-pinned fuzzing client, a frozen Python 2.7 image and so
-a Docker-capable host. Record on a Docker-capable host, copy the report out, gate it
-anywhere.
+`autobahn.yml` builds the public bundle and addon, then runs the SHA-pinned
+`farbenbuilds/autobahn-action` against `tests/autobahn/echo-server.mjs`. A
+four-entry matrix selects groups 1-7 and 9-11, then 12, 13.1-13.3, and 13.4-13.7,
+so the union is the full 517-case selection with no exclusions. Each slice sets
+`fail-on: failed`, so a failed case fails that job; the action starts the fuzzing
+container, annotates failures, and uploads its raw report as
+`autobahn-report-<slice>` on every outcome.
+
+The target is a standalone `WebSocketServer` from the built `ventiws` package
+with `permessage-deflate` enabled; it echoes each message with its original
+opcode. Run it locally with `pnpm build` and
+`node tests/autobahn/echo-server.mjs`, then point the fuzzing client at
+`ws://127.0.0.1:9001`.
