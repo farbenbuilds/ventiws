@@ -3,7 +3,7 @@
 //! **The payload is not arbitrary.** Eight zero octets cannot be a DEFLATE stream: a stored
 //! block needs a length and its one's complement, and `0x0000` is not the complement of
 //! `0x0000`. A single byte very often is one -- `0x79` is a fixed-Huffman block that decodes --
-//! so a test feeding one byte and expecting an inflate failure tests libdeflate, not the latch.
+//! so a test feeding one byte and expecting an inflate failure tests Tachyon, not the latch.
 
 const std = @import("std");
 const testing = std.testing;

@@ -1,4 +1,4 @@
-//! RFC 7692 framing on top of the engine's libdeflate. Byte-level rather than
+//! RFC 7692 framing on top of Tachyon's native deflate codec. Byte-level rather than
 //! round-trip-level wherever the byte level is the contract, because a round trip through
 //! our own compressor and decompressor would agree with a symmetrically wrong pair.
 
@@ -44,8 +44,8 @@ test "the stripped tail is the four octets RFC 7692 names" {
 }
 
 test "a message can be larger on the wire than off it, which is what threshold is for" {
-    // An empty message still costs a deflate block, and libdeflate will not compress
-    // nothing into nothing. RFC 7692's own answer is the `threshold` option: below it a
+    // An empty message still costs a deflate block, and Tachyon emits its canonical
+    // compatibility octet. RFC 7692's own answer is the `threshold` option: below it a
     // message goes out uncompressed, which is also why `ws` only consults `threshold` when
     // no-context-takeover is negotiated and a message never carries history to the next.
     var compressor: deflate.Compressor = .{};
@@ -83,8 +83,8 @@ test "one connection's compressor and decompressor survive many messages" {
 }
 
 test "a message that inflates past the ceiling is refused rather than delivered short" {
-    // The bound is the storage, not a check afterwards: libdeflate reports insufficient
-    // space and the message is a 1009 rather than a silently short one. A real stream has
+    // The bound is the storage, not a check afterwards: Tachyon reports a short output
+    // buffer and the message is a 1009 rather than a silently short one. A real stream has
     // to be over the limit, because a corrupt one fails earlier and for another reason.
     var compressor: deflate.Compressor = .{};
     defer compressor.deinit();

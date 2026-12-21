@@ -69,7 +69,7 @@ jobs:
       # `maxFragments` touches no native code, but the suite still has to prove the
       # refusal, and it cannot without a binary.
       #
-      # The cold path builds the Tachyon engine and libdeflate from source. The cache key is the one zig-test.yml uses, for this
+      # The cold path builds the Tachyon engine from source. The cache key is the one zig-test.yml uses, for this
       # commit's build inputs, so whichever of the two jobs gets there first pays it
       # and the other restores it. Dropping these two suites back out of the addon
       # would put that cost back on the TS-only pull request, which is what this job

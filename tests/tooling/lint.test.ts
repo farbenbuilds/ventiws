@@ -49,6 +49,7 @@ test("napi-zig is pinned upstream and the engine is tachyon", () => {
   expect(zon).toContain("github.com/farbenbuilds/tachyon");
   expect(zon).not.toContain("uWebZockets");
   expect(zon).not.toMatch(/\.zslay\s*=/);
+  expect(zon).not.toMatch(/\.libdeflate\s*=/);
 });
 
 RuleTester.describe = describe;
