@@ -76,13 +76,16 @@ pub const Message = struct {
         }
         const inflater = try message.engine();
         while (true) {
-            const plain = inflater.decompress(message.staged.written(), out.items) catch |err| switch (err) {
+            // `reserve` rounds capacity up, so the slice handed to the decoder is clipped
+            // to the ceiling; otherwise a message above `maxPayload` could fit the padding.
+            const capacity = @min(out.items.len, ceiling);
+            const plain = inflater.decompress(message.staged.written(), out.items[0..capacity]) catch |err| switch (err) {
                 error.MessageTooLarge, error.OutputTooShort => {
-                    if (out.items.len >= ceiling) {
+                    if (capacity >= ceiling) {
                         _ = inflater.reset() catch {};
                         return error.TooLarge;
                     }
-                    const doubled = std.math.mul(usize, out.items.len, 2) catch ceiling;
+                    const doubled = std.math.mul(usize, capacity, 2) catch ceiling;
                     _ = inflater.reset() catch return error.CorruptPayload;
                     out.reserve(@min(doubled, ceiling), ceiling) catch return error.OutOfMemory;
                     continue;

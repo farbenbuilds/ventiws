@@ -1,6 +1,4 @@
-//! RFC 7692 framing on top of Tachyon's native deflate codec. Byte-level rather than
-//! round-trip-level wherever the byte level is the contract, because a round trip through
-//! our own compressor and decompressor would agree with a symmetrically wrong pair.
+//! RFC 7692 framing over Tachyon's native deflate codec. Byte-level checks pin the contract.
 
 const std = @import("std");
 const testing = std.testing;
@@ -68,9 +66,7 @@ test "a message can be larger on the wire than off it, which is what threshold i
 }
 
 test "one connection's compressor and decompressor survive many messages" {
-    // The engines are built once and rewound per message, and the rewind has to re-borrow
-    // the input buffer, which grows as larger messages arrive. Growing message lengths are
-    // what catches an engine still pointing at the buffer it was built with.
+    // Growing lengths catch an engine still pointing at a buffer it outgrew.
     var compressor: deflate.Compressor = .{};
     defer compressor.deinit();
     var decompressor: inflate.Message = .init(true);
@@ -94,18 +90,22 @@ test "one connection's compressor and decompressor survive many messages" {
 }
 
 test "a message that inflates past the ceiling is refused rather than delivered short" {
-    // The bound is the storage, not a check afterwards: Tachyon reports a short output
-    // buffer and the message is a 1009 rather than a silently short one. A real stream has
-    // to be over the limit, because a corrupt one fails earlier and for another reason.
-    var compressor: deflate.Compressor = .{};
-    defer compressor.deinit();
-    var decompressor: inflate.Message = .init(true);
-    defer decompressor.deinit();
-    const message = "a message that is longer than the output buffer it is given";
-    try decompressor.stage(try compressor.compress(message, 1 << 20), 1 << 20);
-    var out: growth.buffer(u8) = try growth.buffer(u8).init(8);
-    defer out.deinit();
-    try testing.expectError(error.TooLarge, decompressor.inflate(&out, 8));
+    const cases = [_]struct { message: []const u8, ceiling: usize }{
+        .{ .message = "a message that is longer than the output buffer it is given", .ceiling = 8 },
+        .{ .message = "twelve bytes", .ceiling = 10 },
+    };
+
+    for (cases) |case| {
+        var compressor: deflate.Compressor = .{};
+        defer compressor.deinit();
+        var decompressor: inflate.Message = .init(true);
+        defer decompressor.deinit();
+        try decompressor.stage(try compressor.compress(case.message, 1 << 20), 1 << 20);
+        var out: growth.buffer(u8) = try growth.buffer(u8).init(8);
+        defer out.deinit();
+        // `reserve` rounds allocation capacity up, so the slice must remain clipped.
+        try testing.expectError(error.TooLarge, decompressor.inflate(&out, case.ceiling));
+    }
 }
 
 test "bytes that are not a deflate stream are refused as corrupt" {
