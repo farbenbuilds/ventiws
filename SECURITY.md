@@ -81,21 +81,22 @@ memory without limit.
 
 ## Dependency policy
 
-The published package declares no npm runtime dependency. The addon is
-self-contained: µWebZockets is the first-party engine and `napi-zig` the only
-third-party runtime component, both pinned by hash in `build.zig.zon`, and the
-engine vendors BoringSSL, lsquic, libdeflate, zlib, and the rest of its own
-dependencies; [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) records every
-revision and license. Do not add one the standard library or the engine already
-provides.
+The published package declares no npm runtime dependency. The native graph is
+pinned by hash in `build.zig.zon`: `napi-zig` supplies the N-API glue,
+`uWebZockets` and `zslay` are first-party, and `libdeflate` is the pinned
+compression source the codec links directly. The engine vendors BoringSSL,
+lsquic, zlib, and its own copy of libdeflate;
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) records every revision and
+license. Do not add one the standard library or the engine already provides.
 
 ## Verification
 
 [CI_CD_PIPELINE.md](CI_CD_PIPELINE.md) lists every workflow and what each gates
 on, on `ubuntu-24.04` only. The conformance suite compares `ws` and ventiws on
-the same scenarios. The Autobahn harness is a CI job (`autobahn.yml`) that runs
-the pinned action over the full 517-case selection and sets `fail-on: failed`,
-so a failed case fails the job; the action annotates and uploads the raw report.
+the same scenarios. The Autobahn harness is a CI job (`autobahn.yml`) whose
+matrix runs the pinned action over the full 517-case selection and sets
+`fail-on: failed`, so a failed case fails its job; the action annotates and
+uploads each slice's raw report.
 The recorded run is in
 [COMPATIBILITY.md](COMPATIBILITY.md#rfc-6455-conformance).
 

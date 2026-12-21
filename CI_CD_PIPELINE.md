@@ -1,51 +1,55 @@
 # ventiws CI/CD Pipeline
 
-Nine workflows touch the repository. Seven gate a change, `bump.yml` advances
-the version and pushes the release tag on a merge, and `publish.yml` publishes
-a release. A passing pipeline is evidence for the configurations it exercised;
-it is not proof that no memory or security defect remains.
+Nine workflows touch the repository. Six gate a change: `ts-lint.yml`,
+`zig-lint.yml`, `nix-lint.yml`, `ts-test.yml`, `zig-test.yml`, and
+`autobahn.yml`. `perf.yml` reports, `bump.yml` advances the version and pushes
+the release tag on a merge, and `publish.yml` publishes a release. A passing
+pipeline is evidence for the configurations it exercised; it is not proof that
+no memory or security defect remains.
 
 ## Job matrix
 
-| Workflow       | Jobs                                                      | Triggers                                                                             | Gates on                                                              |
-| -------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
-| `ts-lint.yml`  | TypeScript and formatting                                 | push and pull request to `main` on a JS/TS or config path, manual                    | `pnpm lint`, `pnpm format:check`, `pnpm typecheck`                    |
-| `zig-lint.yml` | Zig formatting                                            | push and pull request on `**.zig`, `build.zig`, `build.zig.zon`, manual              | `zig fmt --check`                                                     |
-| `nix-lint.yml` | Nix formatting                                            | push and pull request on `**.nix` or `flake.lock`, manual                            | `nix fmt -- --check` over tracked `.nix` files                        |
-| `ts-test.yml`  | Unit and boundary tests                                   | push and pull request on a JS/TS or config path, manual                              | `tests/protocol` and `tests/compat/options`                           |
-| `zig-test.yml` | Zig unit tests, Binding lifecycle tests                   | push and pull request on a Zig, `src/`, `tests/`, `scripts/`, or config path, manual | `zig build test`, `typecheck:dist`, the whole vitest suite            |
-| `autobahn.yml` | RFC 6455 conformance                                      | push and pull request on a Zig, manifest, or harness path, weekly, manual            | the pinned action's verdict over the full 517-case selection          |
-| `perf.yml`     | Echo throughput across five implementations               | push and pull request on a Zig, manifest, or `bench/` path, nightly, manual          | nothing: it reports, and trusted `main` runs publish a durable record |
-| `bump.yml`     | Advance the version, push the tag                         | push to `main`, manual                                                               | nothing: it commits the version and starts the publish                |
-| `publish.yml`  | Platform build matrix, publish to npm, repair latest tags | a `v*` tag or manual version dispatch                                                | every platform builds and its addon loads and echoes on tag pushes    |
+| Workflow       | Jobs                                                      | Triggers                                                                                                  | Gates on                                                                                     |
+| -------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `ts-lint.yml`  | TypeScript and formatting                                 | push and pull request to `main` on a JS/TS or config path, manual                                         | `pnpm lint`, `pnpm format:check`, `pnpm typecheck`                                           |
+| `zig-lint.yml` | Zig formatting                                            | push and pull request on `**.zig`, `build.zig`, `build.zig.zon`, `.github/workflows/zig-lint.yml`, manual | `zig fmt --check --exclude zig-pkg src build.zig`                                            |
+| `nix-lint.yml` | Nix formatting                                            | push and pull request on `**.nix`, `flake.lock`, `.github/workflows/nix-lint.yml`, manual                 | `nix fmt -- --check` over tracked `.nix` files except `.zon.nix`                             |
+| `ts-test.yml`  | Unit and boundary tests                                   | push and pull request to `main` on a JS/TS or config path, manual                                         | `pnpm build:binding`, then `tests/protocol` and `tests/compat/options`                       |
+| `zig-test.yml` | Zig unit tests, Binding lifecycle tests                   | push and pull request on Zig, `src/`, `tests/`, `scripts/`, or config/manifest paths, manual              | `zig build test --summary all`; `pnpm build:binding`, `tsdown`, `typecheck:dist`, full suite |
+| `autobahn.yml` | RFC 6455 conformance matrix                               | push and pull request on Zig, manifest, `src/`, harness, or toolchain paths; weekly; manual               | the pinned action's `fail-on: failed` verdict over the full 517-case selection               |
+| `perf.yml`     | Echo throughput across five implementations               | push and PR on Zig, `bench/`, or toolchain paths (manifest and package on PR); nightly; manual            | nothing: it reports, and trusted `main` runs publish a durable record                        |
+| `bump.yml`     | Advance the version, push the tag                         | push to `main`, manual                                                                                    | nothing: it commits the version and starts the publish                                       |
+| `publish.yml`  | Platform build matrix, publish to npm, repair latest tags | a `v*` tag or manual version dispatch                                                                     | every platform builds and its addon loads and round-trips frames on tag pushes               |
 
-Every gating workflow runs on `ubuntu-24.04`. Node is `node@24.22.1` and pnpm
+Every gating workflow runs on `ubuntu-24.04`. Node is `node@24.22.1`, pnpm is
 `12.4.2` through `pnpm/setup@v2`, Zig is `0.16.0` through
-`mlugg/setup-zig@v2`, and `nix-lint.yml` installs neither. The pnpm store is
-cached; the jobs that build the addon cache `.zig-cache` and `zig-pkg` under a key
-hashing `build.zig`, `build.zig.zon`, and `src/builds/**`, so a change to any of
-those is a cold build.
+`mlugg/setup-zig@v2`, and `nix-lint.yml` installs neither. The musl publish job
+runs in a `node:24-alpine` container and installs Zig 0.16.0 and pnpm 12.4.2
+directly. The pnpm store is cached; the jobs that build the addon cache
+`.zig-cache` and `zig-pkg` under a key hashing `build.zig`, `build.zig.zon`, and
+`src/builds/**`, so a change to any of those is a cold build.
 
-The seven gating workflows are Linux-only. `publish.yml` is the exception, and
-it is the only job that builds a second platform: it exists to produce artifacts
-rather than to gate a change, so its matrix is the published set.
+The six gating workflows are Linux-only. `publish.yml` is the exception: it
+exists to produce artifacts rather than to gate a change, so its matrix is the
+published set.
 
 ## Release and native matrix
 
 `publish.yml` builds on the `v*` tag `bump.yml` pushes, or one pushed by hand.
-A manual dispatch only repairs dist-tags for an already-published version. It
-is the only workflow that builds anything but Linux, and the reason is that a
-published addon has to exist
-for every platform the package claims to support.
+A manual dispatch only repairs dist-tags for an already-published version. It is
+the only workflow that builds anything but Linux, and the reason is that a
+published addon has to exist for every platform the package claims to support.
+Release directives, the version transition table, trusted-publisher setup, and
+dist-tag recovery are in [CONTRIBUTE.md](CONTRIBUTE.md#releasing).
 
-| Job             | Runner             | Platform built                                        |
-| --------------- | ------------------ | ----------------------------------------------------- |
-| `bindings`      | `ubuntu-24.04`     | `linux-x64-gnu`                                       |
-| `bindings`      | `ubuntu-24.04-arm` | `linux-arm64-gnu`                                     |
-| `bindings`      | `macos-15-intel`   | `darwin-x64`                                          |
-| `bindings`      | `macos-15`         | `darwin-arm64`                                        |
-| `bindings-musl` | `node:24-alpine`   | `linux-x64-musl`                                      |
-| `publish`       | `ubuntu-24.04`     | the bundle, the staged manifests, and the npm publish |
+| Job             | Runner                                      | Platform built                                        |
+| --------------- | ------------------------------------------- | ----------------------------------------------------- |
+| `bindings`      | `ubuntu-24.04`                              | `linux-x64-gnu`                                       |
+| `bindings`      | `ubuntu-24.04-arm`                          | `linux-arm64-gnu`                                     |
+| `bindings`      | `macos-15-intel`                            | `darwin-x64`                                          |
+| `bindings`      | `macos-15`                                  | `darwin-arm64`                                        |
+| `bindings-musl` | `ubuntu-24.04` (`node:24-alpine` container) | `linux-x64-musl`                                      |
+| `publish`       | `ubuntu-24.04`                              | the bundle, the staged manifests, and the npm publish |
 
 One runner per platform, each native for the platform it builds. That is a
 constraint rather than a preference. Zig's distribution carries no Apple SDK, so
@@ -58,8 +62,8 @@ graph to the one target the runner owns.
 
 `ubuntu-24.04-arm` is free on a public repository and hard-fails the workflow on
 a private one, so going private silently loses a published platform.
-`node:24-alpine` is a musl host that already carries a Node the JavaScript
-actions can run, which a bare `alpine` image does not.
+`node:24-alpine` already carries a Node the JavaScript actions can run, which a
+bare `alpine` image does not.
 
 There is no `win32-x64` row. `napi_zig` 0.3.1 asks for `x86_64-windows-none`, an
 ABI-less target with no `ws2_32` to link, so no Windows addon can be built on any
@@ -67,23 +71,24 @@ runner. It returns either with an in-repo compile step that asks for
 `x86_64-windows-gnu` or with a fixed upstream release, and
 `src/builds/platforms.zig` is where the reason is recorded.
 
-Each shard runs `tests/binding/addon.test.ts` and `tests/binding/codec` against
-the addon it just built, so no platform is published on the evidence that it
-compiled. That loads the artifact, reads its compiled capacities, and round-trips
-frames through the native codec. It deliberately does not open a loopback
-connection: a release gate that also depends on the runner's network
-configuration would block a release for a reason that has nothing to do with the
-artifact, and the socket suites already run in `zig-test.yml`.
+Each shard runs `pnpm exec vitest run --no-file-parallelism
+tests/binding/addon.test.ts tests/binding/codec` against the addon it just
+built, so no platform is published on the evidence that it compiled. That loads
+the artifact, reads its compiled capacities, and round-trips frames through the
+native codec. It deliberately does not open a loopback connection: a release
+gate that also depends on the runner's network configuration would block a
+release for a reason that has nothing to do with the artifact, and the socket
+suites already run in `zig-test.yml`.
 
 `publish.yml` does not gate a pull request. A pull request that changes the
 engine, the addon ABI, or the loader can be merged and still ship a broken
 release, because nothing in the gating matrix runs a second platform.
 
-It also cannot publish a Windows package, for the same reason it has no `win32-x64`
-row. That is a packaging gap on top of a runtime one: the vendored `xev` event
-loop fails `accept` and `read` with `error.Unexpected` on Windows, so the engine
-binds and then cannot serve. Everything that does not open a socket passes
-there, which is what the release smoke test is scoped to.
+It also cannot publish a Windows package, for the same reason it has no
+`win32-x64` row. That is a packaging gap on top of a runtime one: the vendored
+`xev` event loop fails `accept` and `read` with `error.Unexpected` on Windows, so
+the engine binds and then cannot serve. Everything that does not open a socket
+passes there, which is what the release smoke test is scoped to.
 
 ## Publishing
 
@@ -91,71 +96,47 @@ there, which is what the release smoke test is scoped to.
 npm exchanges the run's OIDC token for a short-lived publish token, and the same
 token signs the provenance attestation. Each of the six packages has a trusted
 publisher on npm naming `publish.yml` and the `npm` environment, so a different
-workflow cannot publish even with a valid OIDC token.
+workflow cannot publish even with a valid OIDC token. All six need the record,
+the five binding packages included; a missing one fails the publish at that
+package with `ENEEDAUTH`. Each package's trusted publisher must also allow
+dist-tag management over OIDC. Configuring these is a maintainer step with an
+interactive 2FA challenge; [CONTRIBUTE.md](CONTRIBUTE.md#releasing) holds the
+procedure.
 
-Configuring that is a maintainer step, not a workflow one. npm requires an
-interactive 2FA challenge for it and refuses a bypass-2FA token outright, so it
-cannot run in CI:
-
-```sh
-for p in ventiws @ventiws/binding-linux-x64-gnu @ventiws/binding-linux-arm64-gnu \
-         @ventiws/binding-linux-x64-musl @ventiws/binding-darwin-x64 @ventiws/binding-darwin-arm64; do
-  npm trust github "$p" --file publish.yml --repo farbenbuilds/ventiws --env npm --allow-publish --yes
-done
-```
-
-All six packages need the record, the five binding packages included. A missing
-one fails the publish at that package with `ENEEDAUTH`, which names neither the
-package nor the missing configuration, so the failure reads as a credential
-problem rather than one absent record.
-
-npm allows several trusted publishers per package, and one can only be attached
-to a package that already exists, which is why the first release necessarily used
-a token.
-
-`publish.yml` publishes the per-platform packages before the main package, so a
+The pipeline publishes the per-platform bindings before the main package, so a
 main package is never on the registry pointing at bindings that are not there
 yet. It checks the tag against `package.json` first, so a tag pushed by hand
-cannot publish a version nobody released. A tag is the only way to start a publish:
-`bump.yml` pushes it with the release app's installation token
+cannot publish a version nobody released. A tag is the only way to start a
+publish: `bump.yml` pushes it with the release app's installation token
 (`RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY`), because a tag pushed
-with `GITHUB_TOKEN` starts no run.
-
-Which version a merge advances follows its `release:<kind>` labels, or the
-dispatch's `base` and `preid` inputs: by default a prerelease advances its
-counter, or a stable version starts the next patch's train; `release:stable`
-promotes the train, and `release:major|minor|patch` bump the base. A version the
-tree states with no tag yet is the release as written, so an authored
-`1.0.0-beta` publishes as `1.0.0-beta` rather than being advanced to
-`1.0.0-beta.1`. `scripts/next-version.mjs` is the table and
-`tests/tooling/version.test.ts` holds it.
-
-Every release then promotes all five bindings and `ventiws` to the `latest`
-dist-tag, prerelease or not. The promotion checks all six versions on npm before
-changing a tag, confirms each binding tag, and moves `ventiws` last. All six
-trusted publishers must allow dist-tag management over OIDC. If the publish
-succeeded but a tag update failed, run `gh workflow run publish.yml -f
-version="$VERSION"` with the already-published version after any active tag
-publish has finished. This dispatch uses the
-same `npm` environment and npm 12.2.0 client, without rebuilding or republishing.
+with `GITHUB_TOKEN` starts no run. The manual dispatch's `promote` job repairs
+dist-tags with the same `npm` environment and npm 12.2.0 client, without
+rebuilding or republishing; it runs `scripts/promote-latest.mjs`, which checks
+that all six versions are visible before changing any tag and moves `ventiws`
+last.
 
 The publish is not transactional: a failure part way leaves the earlier packages
 on the registry. `napi-zig publish` treats an already-published version as a
-skip rather than an error, so a re-run of the same tag is safe, but a release
-that half-succeeded is repaired by re-running the tag workflow. The manual
-dispatch is for versions already present on all six packages.
+skip rather than an error, so a re-run of the same tag is safe. The manual
+dispatch is only for versions already present on all six packages.
+
+The `release` job runs only for a tag whose publish succeeded and writes the
+GitHub Release from the changelog sections, marked a prerelease while the
+version carries a prerelease component. It holds `contents: write` and no OIDC
+grant.
 
 ## Lint and type gates
 
 `oxlint` carries the rules a machine can check: no `class`, `this`, `extends`,
-prototype mutation, `enum`, `any`, or emoji, and no import outside `napi-zig`
-and `uWebZockets`. It also loads the vendored anti-slop plugin at
-`tools/oxlint/anti-slop/index.ts`, and every evidence rule is enforced at
-`error` alongside the 150-line and comment budgets. `oxfmt` formats TypeScript,
-JSON, and Markdown. `scripts/check-conventions.mjs` runs inside
-`pnpm lint` and as a `lefthook` job and adds what a linter cannot: the 150-line
-module budget, the comment budget, `snake_case` Zig function names, and
-`kebab-case` TypeScript filenames. The vendored `src/types/ws.d.ts` is exempt.
+prototype mutation, `enum`, `any`, or emoji, with the `correctness` category and
+the `import`, `oxc`, `typescript`, and `unicorn` plugins at `error`. It also
+loads the vendored anti-slop plugin at `tools/oxlint/anti-slop/index.ts`, and
+every evidence rule is enforced at `error` alongside the 150-line and comment
+budgets. `oxfmt` formats TypeScript, JSON, and Markdown.
+`scripts/check-conventions.mjs` runs inside `pnpm lint` and as a `lefthook` job
+and adds what a linter cannot: the 150-line module budget, the comment budget,
+`snake_case` Zig function names, `kebab-case` TypeScript filenames, and an emoji
+scan. The vendored `src/types/ws.d.ts` is exempt.
 
 `tsc --noEmit` runs `tsconfig.json` and then `tsconfig.test.json`, so the vitest
 suites are typechecked even though vitest strips types. Weakening a compiler
@@ -187,12 +168,10 @@ There is no workflow for this. The suite is `tests/conformance/`, it runs as
 part of `zig-test.yml`'s whole-suite pass, and `pnpm test:compat` runs it alone.
 Each scenario executes twice, once against the pinned `ws` 8.22.0 devDependency
 and once against ventiws, and the two normalized event transcripts are compared.
-It covers server construction options and defaults, the upgrade path with
-accepted and rejected handshakes, text, binary, and fragmented messages
-including empty payloads, `ping`/`pong` and the automatic reply, close codes and
-reasons with exactly-once `close`, `maxPayload` enforcement and `1009`,
-`bufferedAmount` and `send` under backpressure, and per-message deflate
-negotiation including declined and malformed offers.
+It covers server construction options and defaults, accepted and rejected
+upgrade handshakes, binary types, close and control frames, send options and
+payloads, client handshake and refusal, and the Duplex stream adapter; compat
+suites cover backpressure, `maxPayload`, deflate negotiation, and redirects.
 
 A divergence fails the run. An intentional divergence needs an explicit
 exclusion entry with a linked issue, so it cannot be merged silently; the
@@ -201,19 +180,21 @@ divergences that already exist are written up in
 
 ## Autobahn
 
-`autobahn.yml` is one job. It builds the public bundle and addon, then hands the
-target to the SHA-pinned `farbenbuilds/autobahn-action` (v1.0.3), which starts the
-fuzzing container, probes `tests/autobahn/echo-server.mjs`, and owns the verdict.
+`autobahn.yml` is one job expanded into a four-entry matrix. Each entry builds
+the public bundle and addon, then hands the target to the SHA-pinned
+`farbenbuilds/autobahn-action` (v1.0.3), which starts the fuzzing container,
+probes `tests/autobahn/echo-server.mjs`, and owns the verdict. The slices are
+groups 1-7 and 9-10, then 11, 12, and 13 separately; their union is the full
+517-case selection with no exclusions. `fail-fast: false` keeps every slice
+running, and `fail-on: failed` fails its job on any failed case.
+
 The target is a standalone `WebSocketServer` from the built `ventiws` package with
 `permessage-deflate` enabled; it echoes every message with its original opcode and
-does not use the development engine route.
-
-Every run selects groups 1-7 and 9-13 with no exclusions, all 517 cases, and sets
-`fail-on: failed`, so a failed case fails the job. The action appends its report to
-the step summary, annotates failures, and uploads the raw report as
-`autobahn-report`; no baseline, diff gate, shard plan, or local runner sits between
-the suite and the verdict. The scheduled and manual runs remain the weekly refresh
-of the report.
+does not use the development engine route. Each slice appends its report to the
+step summary, annotates failures, and uploads its raw report as
+`autobahn-report-<slice>`. There is no baseline, diff gate, shard plan, or local
+runner between the suite and the verdict. The scheduled and manual runs remain the
+weekly refresh of the report.
 
 The recorded run and per-group notes are in
 [COMPATIBILITY.md](COMPATIBILITY.md#rfc-6455-conformance).
@@ -233,19 +214,19 @@ thread crossing is context a reader should see. The comparison is read from the
 run rather than from a status: the `Measure` step deliberately does not pass
 `--gate`, because the gate fails when the facade's median falls more than ten
 percent behind `ws` on the same host at any payload size. `pnpm bench --gate`
-gives the same verdict locally. A payload above the engine's compiled message
-capacity is refused by the harness rather than compared against an absent row.
+gives the same verdict locally. The harness's payload ceiling is 32 KiB, fixed
+by the frozen v2 contract; a larger payload size is refused rather than compared
+against an absent row.
 
 `bench/contracts/echo_throughput_v2.env` is the frozen benchmark definition. A
 report whose parameters drifted from it is refused at publication, so a durable
 record can never describe a run the contract does not define. A trusted run on
-`main` — push, nightly schedule, or manual dispatch — appends the record to the
-bot-managed `benchmark-data` branch through
-`scripts/publish-bench-history.mjs`: the canonical record, its raw report, the
-contract copies, the rolling index, and a generated README. Records are
-immutable and re-publishing identical content is idempotent. A new benchmark
-ID archives the previous series as `index-<benchmark-id>.json`, so v1 records
-stay reachable.
+`main` - push, nightly schedule, or manual dispatch - appends the record to the
+bot-managed `benchmark-data` branch through `scripts/publish-bench-history.mjs`:
+the canonical record, its raw report, the contract copies, the rolling index,
+and a generated README. Records are immutable and re-publishing identical
+content is idempotent. A new benchmark ID archives the previous series as
+`index-<benchmark-id>.json`, so v1 records stay reachable.
 
 The publish job is separate from the measuring job on purpose. The compare job
 runs with `contents: read` and also handles pull requests; the `publish-history`
@@ -265,16 +246,16 @@ so a change to any of those with no usable prefix restore compiles BoringSSL,
 lsquic, libdeflate, and zlib from source, which is minutes on its own. Against a
 warm cache the build is seconds.
 
-| Job            | Most expensive step                                     |
-| -------------- | ------------------------------------------------------- |
-| `ts-lint.yml`  | `pnpm typecheck`, two full `tsc` programs               |
-| `ts-test.yml`  | the addon build, on a cold Zig cache                    |
-| `zig-test.yml` | the addon build, on a cold Zig cache                    |
-| `autobahn.yml` | the public build; the suite itself is seconds           |
-| `perf.yml`     | `pnpm build`, addon plus bundle plus dts                |
-| `zig-lint.yml` | `zig fmt --check` over `src`                            |
-| `nix-lint.yml` | the Nix install, once per runner                        |
-| `publish.yml`  | the cross-compiles, one per target, on a cold Zig cache |
+| Job            | Most expensive step                                      |
+| -------------- | -------------------------------------------------------- |
+| `ts-lint.yml`  | `pnpm typecheck`, two full `tsc` programs                |
+| `ts-test.yml`  | the addon build, on a cold Zig cache                     |
+| `zig-test.yml` | the addon build, on a cold Zig cache                     |
+| `autobahn.yml` | the public build; the suite itself is seconds            |
+| `perf.yml`     | `pnpm build`, addon plus bundle plus dts                 |
+| `zig-lint.yml` | `zig fmt --check` over `src` and `build.zig`             |
+| `nix-lint.yml` | the Nix install, once per runner                         |
+| `publish.yml`  | the platform builds, one per target, on a cold Zig cache |
 
 `autobahn.yml` sets `timeout-minutes: 60` for the cold build path, and the
 action's suite timeout is 1500 seconds; `perf.yml` sets `45`. The rest use the
@@ -287,28 +268,31 @@ default and finish in a couple of minutes.
 | `ts-lint.yml`  | `pnpm lint && pnpm format:check && pnpm typecheck`                                                                                                           |
 | `zig-lint.yml` | `zig fmt --check --exclude zig-pkg src build.zig`                                                                                                            |
 | `nix-lint.yml` | `nix fmt -- --check $(git ls-files '*.nix' \| grep -v '\.zon\.nix$')`                                                                                        |
-| `ts-test.yml`  | `pnpm exec vitest run tests/protocol tests/compat/options`                                                                                                   |
-| `zig-test.yml` | `zig build test` and `pnpm test`                                                                                                                             |
+| `ts-test.yml`  | `pnpm build:binding && pnpm exec vitest run tests/protocol tests/compat/options`                                                                             |
+| `zig-test.yml` | `zig build test --summary all && pnpm test`                                                                                                                  |
 | `autobahn.yml` | `pnpm build` then `node tests/autobahn/echo-server.mjs`; the suite runs in the action                                                                        |
-| `perf.yml`     | `pnpm bench`, or `pnpm bench --gate` for the verdict                                                                                                         |
+| `perf.yml`     | `pnpm build && pnpm bench`, or `pnpm build && pnpm bench --gate` for the verdict                                                                             |
 | `publish.yml`  | `pnpm run build:bindings -- --platform=<one of the five>`, then `pnpm exec vitest run --no-file-parallelism tests/binding/addon.test.ts tests/binding/codec` |
 
-`pnpm lint` already runs `scripts/check-conventions.mjs`, so a full-tree
-`pnpm exec lefthook run pre-commit --all-files` adds what `pnpm lint` does not:
-`scripts/check-staged.sh`, the `scripts/zon2nix.sh` mirror of `build.zig.zon`,
-`zig fmt` on staged Zig files, and a `pnpm typecheck` and `pnpm test` over the
-tree.
+`pnpm lint` already runs `scripts/check-conventions.mjs`. A full-tree
+`pnpm exec lefthook run pre-commit --all-files` also runs the staged-file
+hygiene checks in `scripts/check-staged.sh`, `scripts/zon2nix.sh` to mirror
+`build.zig.zon`, `zig fmt` on staged Zig files, `oxlint --fix`, `oxfmt --write`,
+and `pnpm typecheck` and `pnpm test` for staged TypeScript files. The
+`commit-msg` hook refuses CI skip markers; see
+[.github/COMMIT_CONVENTION.md](.github/COMMIT_CONVENTION.md).
 
 ## What a run does not cover
 
 - Any gating workflow on a platform other than `ubuntu-24.04`.
   `publish.yml` builds and smoke-tests a second platform, but only on its own
   schedule: a pull request is gated on Linux alone.
-- WebSocket traffic on Windows, and therefore sixteen suite files there. The vendored
-  `xev` event loop completes `accept` and `read` with `error.Unexpected` on Windows, so
-  the engine binds and then resets the peer. This is true of `main` as well, so a Windows
-  checkout cannot run `pnpm test` green; `zig build test` and the suites that do not open
-  a socket do pass there.
+- WebSocket traffic on Windows, and the suite files that open a socket. The
+  vendored `xev` event loop completes `accept` and `read` with
+  `error.Unexpected` on Windows, so the engine binds and then resets the peer.
+  This is true of `main` as well, so a Windows checkout cannot run `pnpm test`
+  green; `zig build test` and the suites that do not open a socket do pass
+  there.
 - `linux-arm64-musl`, `linux-arm-gnu`, `linux-arm-musl`, `freebsd-x64`,
   `android-arm64`, and every Windows triple. A published ventiws ships five
   platform packages and the loader names those five, so a host outside them
@@ -321,7 +305,7 @@ tree.
   reassembler. Autobahn drives the protocol; it is not a fuzzer of the native
   layer.
 - Load, soak, and leak testing at production concurrency.
-  `tests/compat/client/soak*.test.ts` covers repetition and a slow peer, not a
-  loaded fleet.
+  `tests/compat/client/backpressure.test.ts` covers repetition and a slow peer,
+  not a loaded fleet.
 
 Releasing is covered in [CONTRIBUTE.md](CONTRIBUTE.md#releasing).

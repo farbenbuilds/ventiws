@@ -98,9 +98,10 @@ node scripts/build-bindings.mjs --platform=linux-x64-gnu
 stat -c '%s %n' npm/ventiws/@ventiws/binding-linux-x64-gnu/ventiws.node
 ```
 
-`tests/tooling/addon-size.test.ts` guards the host public artifact against a
-target-specific ceiling. `tests/binding/artifact-split.test.ts` holds the two
-export sets apart, and `tests/binding/engine-addon.test.ts` covers the
-development engine addon. The arm64 and Darwin sizes are produced by their
-native publish shards; the engine dependency is resolved for the build host, so
-a cross-target link from this x86_64 host is not a supported measurement path.
+`tests/tooling/package.test.ts` guards the host public artifact against a
+target-specific ceiling. `tests/binding/addon.test.ts` covers the public
+artifact's exports and compiled capacities, and `tests/binding/engine-addon.test.ts`
+covers the development engine addon. The arm64 and Darwin sizes are produced by
+their native publish shards; the engine dependency is resolved for the build
+host, so a cross-target link from this x86_64 host is not a supported measurement
+path.

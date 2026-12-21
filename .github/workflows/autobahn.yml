@@ -43,10 +43,22 @@ concurrency:
 
 jobs:
   autobahn:
-    name: RFC 6455 conformance
+    name: RFC 6455 conformance (${{ matrix.name }})
     runs-on: ubuntu-24.04
     environment: Autobahn
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: core
+            cases: "1.* 2.* 3.* 4.* 5.* 6.* 7.* 9.* 10.*"
+          - name: group-11
+            cases: "11.*"
+          - name: group-12
+            cases: "12.*"
+          - name: group-13
+            cases: "13.*"
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
@@ -87,14 +99,14 @@ jobs:
         with:
           url: ws://127.0.0.1:9001
           server-command: node tests/autobahn/echo-server.mjs
-          cases: 1.* 2.* 3.* 4.* 5.* 6.* 7.* 9.* 10.* 11.* 12.* 13.*
+          cases: ${{ matrix.cases }}
           agent: ventiws
-          report-dir: autobahn-reports
+          report-dir: autobahn-reports-${{ matrix.name }}
           docker-network: host
           timeout: "1500"
           fail-on: failed
           summary: true
           annotate: true
           upload-artifact: true
-          artifact-name: autobahn-report
+          artifact-name: autobahn-report-${{ matrix.name }}
           retention-days: 30

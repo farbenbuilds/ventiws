@@ -72,11 +72,12 @@ which of the two it is.
 ## Running the Autobahn suite
 
 `autobahn.yml` builds the public bundle and addon, then runs the SHA-pinned
-`farbenbuilds/autobahn-action` against `tests/autobahn/echo-server.mjs`. The
-action starts the fuzzing container, selects groups 1-7 and 9-13 with no
-exclusions (all 517 cases), and owns the verdict through `fail-on: failed`. It
-appends the report to the step summary, annotates failures, and uploads the raw
-report as the `autobahn-report` artifact on every outcome.
+`farbenbuilds/autobahn-action` against `tests/autobahn/echo-server.mjs`. A
+four-entry matrix selects groups 1-7 and 9-10, then 11, 12, and 13 separately,
+so the union is the full 517-case selection with no exclusions. Each slice sets
+`fail-on: failed`, so a failed case fails that job; the action starts the fuzzing
+container, annotates failures, and uploads its raw report as
+`autobahn-report-<slice>` on every outcome.
 
 The target is a standalone `WebSocketServer` from the built `ventiws` package
 with `permessage-deflate` enabled; it echoes each message with its original

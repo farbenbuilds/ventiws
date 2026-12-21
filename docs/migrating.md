@@ -53,9 +53,10 @@ import { engineLimits } from "ventiws";
 console.log(engineLimits().messageBytes); // 65536
 ```
 
-Raising it is a one-line change, at roughly 20 MiB per live server, because the
+Raising it is a one-line change, at roughly 22 MB per live server, because the
 message slab, the write queue, the RFC 7692 scratch, the cluster inbox, and both
-staging rings all scale with it.
+staging rings all scale with it. [COMPATIBILITY.md](../COMPATIBILITY.md#engine-capacity-limits)
+records the measurement.
 
 ### `perMessageDeflate` is on, with one deliberate difference
 
@@ -92,8 +93,6 @@ with its own types, one is a stricter limit, and one is an addition.
 - **A `WebSocket` subclass that is not a ventiws socket record** fails with
   `ERR_INVALID_HANDLE` from inside an `upgrade` listener, where `ws` fails with a
   `TypeError`. Pass `WebSocket` itself, or a record ventiws built.
-- **A bad close still closes.** `ws` latches `CLOSING` before it validates, so a
-  refused code or reason leaves the socket closing; ventiws matches that.
 - **`reason === null`** is treated as an absent reason. `ws` rejects it with a
   V8-internal `TypeError` from reading `.length` off it.
 - **`closeTimeout` is validated.** A non-number or a negative value is a `RangeError`
@@ -124,21 +123,24 @@ Three more are the ones a caller is most likely to hit, because each changes wha
   the one reached. A caller keying on `error.code` is unaffected; a caller matching on
   the message is not.
 
-Two behaviours that used to differ now match `ws` exactly, so they are no longer on the
-list, but they are worth knowing about because they change the bytes on the wire: the
-library's upgrade headers go over the caller's, a caller's `Authorization` wins over URL
-credentials, `origin: ''` sends no `Origin` header, and `handshakeTimeout: 0` means no
-deadline. `send(data, { mask: false })` puts an unmasked frame on a client's wire, which
-the peer then refuses, exactly as `ws` does, and a server never masks.
+Several behaviours that used to differ now match `ws` exactly and are no longer
+on the list: a refused `close` leaves the socket `OPEN`, the library's upgrade
+headers go over the caller's, a caller's `Authorization` wins over URL
+credentials, `origin: ''` sends no `Origin` header, and `handshakeTimeout: 0`
+means no deadline. `send(data, { mask: false })` puts an unmasked frame on a
+client's wire, which the peer refuses, exactly as `ws` does, and a server never
+masks.
 
 ## Testing against both
 
 The compatibility harness runs the same scenario against `ws` and against ventiws and
 compares the observable outcome, so a divergence shows up as a test failure rather
-than as a production surprise. `ws` is a devDependency only, so the installed package
-depends on `napi-zig` and the engine alone.
+than as a production surprise. `ws` is a devDependency only and is never shipped;
+the published package declares no npm runtime dependencies and ships the
+per-platform codec addon.
 
 ```sh
+pnpm build         # addon and bundle for the benchmark facade
 pnpm test          # every suite, after rebuilding the addon
 pnpm test:compat   # the side-by-side conformance suites only
 pnpm bench         # measured echo throughput against ws on this host

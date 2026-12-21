@@ -24,8 +24,10 @@ exist to keep the codebase pure functional, data-oriented, and predictable.
   post-mortem of a fixed bug. `scripts/check-conventions.mjs` enforces a comment
   density and run cap per tree (0.30/6 in `src`, 0.45/10 in tests, 0.45/6 in Zig)
   and no `//!` in TypeScript.
-- **No new runtime dependencies.** The published package may import only
-  `napi-zig` and `uWebZockets`. Everything else is a development tool.
+- **No new runtime dependencies.** The published npm package declares no npm
+  runtime dependency; its platform binding carries the native addon. Native pins
+  in `build.zig.zon` stay limited to `napi-zig`, `uWebZockets`, `zslay`, and
+  `libdeflate`; everything else is development tooling.
 
 ## 2. Control flow
 
@@ -141,18 +143,19 @@ receiver-style functions that silently mutate captured state.
 - **Constants:** `SCREAMING_SNAKE_CASE` only for true constants; prefer
   `as const` objects for groups.
 - **Imports:** `import type` for type-only imports. `verbatimModuleSyntax`
-  enforces this; the build fails otherwise.
+  enforces this during typecheck.
 - **Exports:** named exports only. No default exports. Exceptions: `src/index.ts`
   mirrors `ws` with a default export that carries both the runtime value and the
   instance type, so `import WebSocket from "ventiws"` and
-  `import type WebSocket from "ventiws"` stay drop-in; `tsdown.config.ts` and
-  `scripts/oxlint-plugin.mjs` are tooling entry points, exempted by the oxlint
-  overrides.
+  `import type WebSocket from "ventiws"` stay drop-in; `tsdown.config.ts`,
+  `vitest.config.ts`, and `scripts/oxlint-plugin.mjs` are tooling entry points,
+  exempted by the oxlint overrides alongside `scripts/**/*.mjs` and
+  `.opencode/plugins/**/*.js`.
 - **Types over interfaces** unless declaration merging is required.
 - **Semicolons:** every statement and type member ends with `;`. `oxfmt`
-  enforces this, including code samples embedded in Markdown.
+  enforces this in source.
 - **No `any`.** Use `unknown` at untrusted boundaries and narrow explicitly.
-- **No non-null assertions** in binding code. Validate the handle exists.
+- **No non-null assertions.** Validate that a handle exists.
 - **Explicit return types** on every exported function.
 - Public option types mirror `ws` names exactly. Internal names never leak.
 - Errors are `Error` instances with a stable string `code`; never throw
@@ -217,7 +220,7 @@ reader evaluate it in their head.
 
 | Scope                          | Tool                                         | Command                                           |
 | ------------------------------ | -------------------------------------------- | ------------------------------------------------- |
-| TypeScript and JSON formatting | `oxfmt`                                      | `pnpm format` (`pnpm format:check` to verify)     |
+| TypeScript, JSON, and Markdown | `oxfmt`                                      | `pnpm format` (`pnpm format:check` to verify)     |
 | TypeScript linting             | `oxlint`                                     | `pnpm lint` (`pnpm lint:fix` to apply safe fixes) |
 | Type checking                  | `tsc --noEmit` (or the `tsdown` `tsgo` path) | `pnpm typecheck`                                  |
 | Zig formatting                 | `zig fmt`                                    | `zig fmt --check --exclude zig-pkg src build.zig` |
@@ -225,10 +228,13 @@ reader evaluate it in their head.
 
 `.oxfmtrc.json` is authoritative for layout: double quotes, semicolons, and
 trailing commas in every multiline construct. `.oxlintrc.json` encodes the
-mechanically checkable rules from this document.
-The local plugin in `scripts/oxlint-plugin.mjs` bans classes, `this`, prototype
-mutation, enums, and emoji; native rules cover `max-lines`, `no-else-return`,
-`typescript/consistent-type-definitions`, `typescript/consistent-type-imports`,
+mechanically checkable rules from this document: oxlint's `correctness`
+category at `error` and the `import`, `oxc`, `typescript`, and `unicorn`
+plugins. The local plugin in `scripts/oxlint-plugin.mjs` bans classes, `this`,
+prototype mutation, enums, and emoji. Native rules cover `max-lines`,
+`no-else-return`, `eqeqeq`, `no-var`, `prefer-const`,
+`oxc/no-accumulating-spread`, `typescript/consistent-type-definitions`,
+`typescript/consistent-type-imports`,
 `typescript/explicit-module-boundary-types`, `typescript/no-explicit-any`,
 `typescript/no-non-null-assertion`, `import/no-default-export`, and
 `unicorn/filename-case`. `tools/oxlint/anti-slop/index.ts` is the vendored
@@ -246,8 +252,9 @@ out of the source gates.
 Run `pnpm lint`, `pnpm format:check`, and
 `pnpm exec lefthook run pre-commit --all-files` before every commit. Apply
 fixes with `pnpm lint:fix` and `pnpm format` instead of hand-editing around the
-tools. The hooks are a local convenience, not the gate: CI runs the same
-commands, and `--no-verify` is never allowed.
+tools. The hooks are a local convenience, not the gate: CI runs `pnpm lint`,
+`pnpm format:check`, `pnpm typecheck`, `zig fmt --check`, and the test suites;
+`--no-verify` is never allowed.
 
 A pull request is not ready while any of these fail. Do not add inline
 suppressions without a comment that states why the rule cannot apply.

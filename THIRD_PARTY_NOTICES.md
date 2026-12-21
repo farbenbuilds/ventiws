@@ -1,13 +1,17 @@
 # Third-Party Notices
 
-ventiws ships a prebuilt native addon. The addon statically links the
-µWebZockets engine and its vendored dependencies, so their license texts are
-included in each published platform artifact.
+ventiws ships a prebuilt native addon. The published `ventiws.node` carries the
+codec only and links `zslay` and a direct libdeflate build; the development-only
+`ventiws-engine.node` also statically links the µWebZockets engine and its
+vendored dependencies. License texts for the components in each artifact are
+included with the release, and the attributions below cover both artifacts.
 
 ## Runtime components
 
 µWebZockets is the first-party engine created for ventiws by the same author
-and is pinned in `build.zig.zon`. The remaining runtime component is:
+and is pinned in `build.zig.zon`. The published codec addon links `zslay` and
+`libdeflate` directly from their `build.zig.zon` pins, without importing the
+engine. The remaining runtime component is:
 
 | Component                                              | Version or revision       | License |
 | ------------------------------------------------------ | ------------------------- | ------- |
@@ -16,7 +20,9 @@ and is pinned in `build.zig.zon`. The remaining runtime component is:
 ## Components vendored by the engine
 
 These are pinned by the uWebZockets revision selected in `build.zig.zon`.
-Each entry is the version or revision the engine's pinned manifest records.
+`zslay` and `libdeflate` are also direct `build.zig.zon` pins, because the
+published codec addon links them without the engine. Each entry is the version
+or revision the engine's pinned manifest records.
 
 | Component                   | Version or revision                      | License                            |
 | --------------------------- | ---------------------------------------- | ---------------------------------- |
@@ -37,9 +43,10 @@ artifact and into the npm tarball. Every one of these libraries is compiled
 into the addon from its pinned package sources, so none of them is resolved
 from the host toolchain at build or run time.
 
-The public codec-only addon also links libdeflate directly, at the same pinned
-`1.26` source (`92e6a0d`), for RFC 7692 `permessage-deflate`. It is the same
-MIT-licensed library recorded above; no additional package is resolved.
+The public codec-only addon links `zslay` 0.2.1 and libdeflate `1.26`
+(`92e6a0d`) directly from their `build.zig.zon` pins for RFC 6455 framing and
+RFC 7692 `permessage-deflate`. Both are the same MIT-licensed sources recorded
+above; no additional package is resolved.
 
 ## Vendored type definitions
 

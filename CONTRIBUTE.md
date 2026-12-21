@@ -15,54 +15,54 @@ nix develop
 pnpm install
 ```
 
-`nix develop` pins Node.js, pnpm, and Zig 0.16.0. On musl hosts use
-`nix develop .#musl`; the checked-in `.envrc` selects it under `direnv`. Without
-Nix, install Node.js 22.23.4 or newer (24.22.1 and 26.12.1 are the fixed
-patches in those release lines), pnpm, and Zig 0.16.0. The first
-`pnpm build:binding` compiles the engine's vendored C dependencies into
-`.zig-cache/`, which takes minutes and about a gigabyte; later builds are
-incremental, so leave `.zig-cache` and `zig-pkg` alone. Cross-compile with
-`zig build -Dtarget=<triple>`.
+`nix develop` pins pnpm 12.4.2 and Zig 0.16.0 and supplies Node.js from nixpkgs
+(currently 24.21.0). On musl hosts use `nix develop .#musl`; the checked-in
+`.envrc` selects it under `direnv`. Without Nix, install Node.js 22.23.4 or
+newer (24.22.1 and 26.12.1 are the fixed patches in those release lines),
+pnpm 12.4.2, and Zig 0.16.0. CI runs Node 24.22.1, pnpm 12.4.2, and Zig
+0.16.0. The first `pnpm build:binding` compiles the engine's vendored C
+dependencies into `.zig-cache/`, which takes minutes and about a gigabyte;
+later builds are incremental, so leave `.zig-cache` and `zig-pkg` alone.
+Cross-compile with `zig build -Dtarget=<triple>`.
 
 ## Script contract
 
 Run every command through pnpm. This is every script `package.json` defines,
 plus `pnpm install`.
 
-| Command                 | Tool     | Purpose                                                                                                                |
-| ----------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `pnpm install`          | pnpm     | Install development dependencies and the `lefthook` hooks                                                              |
-| `pnpm build`            | napi-zig | Build both native addons, bundle `dist/`, then check the declarations                                                  |
-| `pnpm build:binding`    | napi-zig | Build the public codec addon and the development engine addon                                                          |
-| `pnpm dev`              | tsdown   | Rebuild the TypeScript bundle in watch mode                                                                            |
-| `pnpm test`             | vitest   | Rebuild the addon, then every suite serially                                                                           |
-| `pnpm test:watch`       | vitest   | Rebuild the addon, then rerun on change                                                                                |
-| `pnpm test:compat`      | vitest   | The `ws` conformance suite in `tests/conformance`                                                                      |
-| `pnpm bench`            | node     | Echo throughput across the facade, `ws`, the engine route, uWebSockets.js, and Socket.IO; `--gate` applies the verdict |
-| `pnpm typecheck`        | tsc      | `tsconfig.json` then `tsconfig.test.json`, no emit                                                                     |
-| `pnpm typecheck:dist`   | tsc      | Built declarations through the `exports` map; needs `tsdown`                                                           |
-| `pnpm lint`             | oxlint   | Lint, then `scripts/check-conventions.mjs`                                                                             |
-| `pnpm lint:fix`         | oxlint   | Apply the safe lint fixes                                                                                              |
-| `pnpm format`           | oxfmt    | Format TypeScript, JSON, and Markdown                                                                                  |
-| `pnpm format:check`     | oxfmt    | Verify formatting without writing                                                                                      |
-| `pnpm finalize:exports` | node     | Add the `types` and named-runtime conditions `tsdown` omits                                                            |
-| `pnpm build:bindings`   | node     | Cross-compile the published platforms into `npm/`                                                                      |
-| `pnpm stage:publish`    | node     | Assemble `npm/ventiws` and verify every platform is present                                                            |
-| `pnpm bump`             | node     | Advance the version by a `--release <kind>` directive                                                                  |
-| `pnpm release`          | node     | Tag the version the tree carries by hand, for recovery                                                                 |
-| `pnpm prepublishOnly`   | pnpm     | `pnpm build`, run by pnpm before publishing                                                                            |
+| Command                 | Tool                  | Purpose                                                                                                     |
+| ----------------------- | --------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `pnpm install`          | pnpm                  | Install development dependencies and the `lefthook` hooks                                                   |
+| `pnpm build`            | napi-zig, tsdown, tsc | Build both native addons, bundle `dist/`, finalize exports, then check the declarations                     |
+| `pnpm build:binding`    | napi-zig              | Build the public codec addon and the development engine addon                                               |
+| `pnpm dev`              | tsdown                | Rebuild the TypeScript bundle in watch mode                                                                 |
+| `pnpm test`             | vitest                | Rebuild the addon, then every suite serially                                                                |
+| `pnpm test:watch`       | vitest                | Rebuild the addon, then rerun on change                                                                     |
+| `pnpm test:compat`      | vitest                | The `ws` conformance suite in `tests/conformance`                                                           |
+| `pnpm bench`            | node                  | Echo throughput across the facade, `ws`, the engine route, uWebSockets.js, and Socket.IO; `--gate` verdicts |
+| `pnpm typecheck`        | tsc                   | `tsconfig.json` then `tsconfig.test.json`, no emit                                                          |
+| `pnpm typecheck:dist`   | tsc                   | Built declarations through the `exports` map; needs `tsdown`                                                |
+| `pnpm lint`             | oxlint, node          | Lint, then `scripts/check-conventions.mjs`                                                                  |
+| `pnpm lint:fix`         | oxlint                | Apply the safe lint fixes                                                                                   |
+| `pnpm format`           | oxfmt                 | Format TypeScript, JSON, and Markdown                                                                       |
+| `pnpm format:check`     | oxfmt                 | Verify formatting without writing                                                                           |
+| `pnpm finalize:exports` | node                  | Add the `types` and Bun named-runtime conditions `tsdown` omits                                             |
+| `pnpm build:bindings`   | node                  | Build the selected platform package(s) into `npm/`; pass `--platform=<suffix>`                              |
+| `pnpm stage:publish`    | node                  | Assemble `npm/ventiws` and verify every declared platform is present                                        |
+| `pnpm bump`             | node                  | Advance the version by a `--release <kind>` directive or dispatch inputs                                    |
+| `pnpm release`          | node                  | Tag the version the tree carries by hand, for recovery                                                      |
+| `pnpm prepublishOnly`   | pnpm                  | Run `pnpm build` before publishing                                                                          |
 
 `pnpm build:binding` produces `zig-out/lib/ventiws.node` for the published
 codec surface and `zig-out/lib/ventiws-engine.node` for tests and the engine
-benchmark row. Release builds pass `-Dengine-addon=false`; the
-engine artifact is never published or copied into `dist/`. See ADR 0003.
+benchmark row. Release builds run `scripts/build-bindings.mjs` with
+`--release=safe` and `-Dengine-addon=false`; the engine artifact is never
+published or copied into `dist/`. See ADR 0003.
 
-`tsdown` rewrites the `exports` map on every build, so the `types` and
-named-runtime conditions have to be a step rather than a hand-edit the next
-build would drop.
-`finalize:exports` is that step, and `pnpm build` runs it before
-`typecheck:dist`. `pnpm bench` needs `pnpm build` first, because the facade leg
-loads the built bundle.
+`tsdown` rewrites the `exports` map on every build, so `finalize:exports` adds
+the `types` and `bun` conditions as a separate step before `typecheck:dist`.
+`pnpm build` runs both, and `pnpm bench` needs `pnpm build` first because the
+facade leg loads the built bundle.
 
 Before every commit run:
 
@@ -92,11 +92,12 @@ reviewer checks:
   conditionals, no allocation on hot paths.
 - Every peer-controlled length, count, and queue capped; exhaustion is a typed
   error or backpressure, never growth. Peer data reaches JavaScript as a copy.
-- No runtime dependency beyond `napi-zig` and `uWebZockets`. `napi-zig` is a
-  fork; keep it synced with `yuku-toolchain/napi-zig`, carry only the patch
-  documented in `docs/forks.md`, and pin it by tag plus commit. A public type is
-  declared once and re-exported, and generated `.d.ts` output is never
-  hand-edited.
+- The published npm package declares no npm runtime dependency. Native pins live
+  in `build.zig.zon` (`napi-zig`, `uWebZockets`, `zslay`, and `libdeflate`);
+  `napi-zig` is a fork, so keep it synced with `yuku-toolchain/napi-zig`, carry
+  only the patch documented in `docs/forks.md`, and pin it by tag plus commit. A
+  public type is declared once and re-exported, and generated `.d.ts` output is
+  never hand-edited.
 - `tsconfig.json` runs in `strict`, and a compiler option is never weakened to
   land a change. Types stay readable: explicit unions, a named alias for every
   non-trivial inline shape, generics no deeper than one parameter and one
@@ -123,9 +124,10 @@ reviewer checks:
   latter resolving the built bundle through the package `exports` map.
 - `ws` compatibility tests run the same scenario against both libraries and
   compare observable behavior; `ws` is a devDependency and is never shipped.
-- A protocol change needs the Autobahn suite, which `autobahn.yml` starts for any
-  `.zig`, `build.zig.zon`, or `tests/autobahn/` change. It runs the pinned action
-  over the full selection against `tests/autobahn/echo-server.mjs`.
+- A protocol change needs the Autobahn suite, which `autobahn.yml` starts for a
+  Zig, build-manifest, public-TypeScript, harness, or toolchain change. Its matrix
+  runs the pinned action over the full selection against
+  `tests/autobahn/echo-server.mjs`.
 - Zig unit tests live in `src/engine-tests/`, one `<module>_test.zig` per testable
   module, aggregated by `root.zig` and entered through `src/engine_tests.zig`.
   Run them with `zig build test`. When a unit under test allocates, use a
@@ -142,23 +144,29 @@ give the commands you ran and their results, measured numbers separate from
 expectations. Fill out [.github/PULL_REQUEST_TEMPLATE.md](.github/PULL_REQUEST_TEMPLATE.md) and keep
 commits to [.github/COMMIT_CONVENTION.md](.github/COMMIT_CONVENTION.md).
 
+After every change, update the [developer wiki](https://github.com/farbenbuilds/ventiws/wiki)
+so its pages stay accurate. Agents and human contributors share this obligation;
+agent prompts are maintained separately, and wiki pages are not part of the
+release artifact.
+
 ## Dependency updates
 
-Runtime dependencies are pinned by hash in `build.zig.zon`: change the pin and
+Native dependencies are pinned by hash in `build.zig.zon`: change the pin and
 the matching row of [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) in the same
 commit, rebuild from a clean cache so a stale artifact cannot hide an ABI change,
 and run the conformance suite plus Autobahn. Development dependencies follow the
-pnpm lockfile.
+pnpm lockfile. Never edit `zig-pkg/**`.
 
 ## Releasing
 
-1. Merge the work. `bump.yml` does the rest: it advances the version, writing
-   `package.json`, `build.zig.zon`, `README.md`, and the `CHANGELOG.md` section
-   for that merge's commits; commits it; and pushes the `v<version>` tag. A
-   merge labeled `release:skip` stops at the merge and writes none of it.
-   `.github/workflows/publish.yml` then builds the six platform packages across
-   five runners, checks the tag against `package.json`, assembles `npm/`,
-   publishes, and writes the GitHub Release.
+1. Merge the work. `bump.yml` advances the version, writing `package.json`,
+   `build.zig.zon`, `README.md`, and the `CHANGELOG.md` section for that merge's
+   commits; commits it; and pushes the `v<version>` tag. A merge labeled
+   `release:skip` stops at the merge and writes none of it.
+   `.github/workflows/publish.yml` then builds the five platform binding packages
+   across five native build slots, checks the tag against `package.json`
+   (`scripts/check-release-tag.mjs`), assembles `npm/`, publishes the bindings
+   before the main package, promotes `latest`, and writes the GitHub Release.
 2. Pass lint, format, typecheck, unit, and build, then run the `ws` conformance
    suite and Autobahn and retain the benchmark report.
 3. Verify [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) against the shipped
@@ -166,13 +174,20 @@ pnpm lockfile.
 
 The version commit and tag are pushed with the release app's installation token
 rather than `GITHUB_TOKEN`: the app is on `main`'s required-review bypass list,
-and a `GITHUB_TOKEN` tag push starts no workflow run. The app is a one-time maintainer step: create a GitHub App with
-`Contents: Read and write` and no webhook, install it on this repository only,
-add it to the `main` branch-protection bypass list, then store its Client ID as
-the `RELEASE_APP_CLIENT_ID` repository variable and its private key as the
+and a `GITHUB_TOKEN` tag push starts no workflow run. The app is a one-time
+maintainer step: create a GitHub App with `Contents: Read and write` and no
+webhook, install it on this repository only, add it to the `main`
+branch-protection bypass list, then store its Client ID as the
+`RELEASE_APP_CLIENT_ID` repository variable and its private key as the
 `RELEASE_APP_PRIVATE_KEY` secret. `pnpm release` (`scripts/tag-release.mjs`)
 pushes the tag by hand and remains the recovery path for a run that failed
 before its tag.
+
+The publish is not transactional: a failure part way leaves the earlier packages
+on the registry. `napi-zig publish` treats an already-published version as a
+skip rather than an error, so re-running the same tag is safe, but a release
+that half-succeeded is repaired by re-running the tag workflow. The manual
+dispatch is only for versions already present on all six packages.
 
 ### What the next version is
 
@@ -213,8 +228,9 @@ gh workflow run publish.yml -f version="$VERSION"
 ```
 
 Use the version that is already present on npm for all six packages, and run
-this after any active tag publish has finished. The manual run checks version
-availability before it changes any dist-tag.
+this after any active tag publish has finished. The manual run uses the same
+`npm` environment and npm 12.2.0 client, does not rebuild or republish, and
+checks version availability before it changes any dist-tag.
 
 Without a pull request -- a direct push, or a run by hand -- the same directive is
 a pair of dispatch inputs:

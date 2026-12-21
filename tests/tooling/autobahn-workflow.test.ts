@@ -21,7 +21,7 @@ const packageJson = read("../../package.json");
 const target = targetSource("echo-server.mjs");
 
 const ACTION = "farbenbuilds/autobahn-action@3c6e929aa9edbe4e12605ded9daabd00b5b3c90a";
-const FULL_CASES = "1.* 2.* 3.* 4.* 5.* 6.* 7.* 9.* 10.* 11.* 12.* 13.*";
+const SPLIT_CASES = ["1.* 2.* 3.* 4.* 5.* 6.* 7.* 9.* 10.*", "11.*", "12.*", "13.*"];
 
 const REMOVED = [
   "docker.ts",
@@ -68,14 +68,14 @@ test("the workflow runs the SHA-pinned action with the full selection and a real
     "# v1.0.3",
     "server-command: node tests/autobahn/echo-server.mjs",
     "url: ws://127.0.0.1:9001",
-    `cases: ${FULL_CASES}`,
+    "cases: ${{ matrix.cases }}",
     "agent: ventiws",
-    "report-dir: autobahn-reports",
+    "report-dir: autobahn-reports-${{ matrix.name }}",
     "fail-on: failed",
     "summary: true",
     "annotate: true",
     "upload-artifact: true",
-    "artifact-name: autobahn-report",
+    "artifact-name: autobahn-report-${{ matrix.name }}",
   ]) {
     expect(workflow).toContain(needle);
   }
@@ -114,6 +114,18 @@ test("both push and pull request filters watch the public TypeScript sources", (
     expect(blocks[name], name).toContain('      - "src/**"');
     expect(blocks[name], name).toContain('      - "tsdown.config.ts"');
   }
+});
+
+test("the matrix splits the full selection across disjoint, uniquely reported jobs", () => {
+  const entries = [...workflow.matchAll(/- name: ([\w-]+)\n\s+cases: "([^"]+)"/gu)].map(
+    ([, name, cases]) => ({ name, cases }),
+  );
+
+  expect(entries.map(({ cases }) => cases).sort()).toEqual([...SPLIT_CASES].sort());
+  expect(new Set(entries.map(({ name }) => name)).size).toBe(SPLIT_CASES.length);
+  expect(workflow).toContain("report-dir: autobahn-reports-${{ matrix.name }}");
+  expect(workflow).toContain("artifact-name: autobahn-report-${{ matrix.name }}");
+  expect(workflow).toContain("fail-fast: false");
 });
 
 test("the obsolete harness files are gone", () => {
