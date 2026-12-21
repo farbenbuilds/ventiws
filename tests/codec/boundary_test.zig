@@ -30,8 +30,7 @@ test "a message split across reads decodes identically to the same frame whole" 
     try testing.expectEqual(codec.Outcome.ok, reference.feed(reference_frame).outcome);
     const expected = (try support.take_only(&reference)).payload;
 
-    // A fresh frame per split, because `feed` unmasks in place: re-feeding the same buffer
-    // would be feeding plaintext through a decoder that expects ciphertext.
+    // Feed copies before unmasking, so a fresh encoded frame is used for each split.
     var split: usize = 1;
     while (split < reference_frame.len) : (split += 1) {
         var buffer: [256]u8 = undefined;
