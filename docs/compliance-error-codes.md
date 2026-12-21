@@ -17,8 +17,7 @@ crosses the boundary as an ordinal in `CodecFailureName` and becomes
 
 All twelve are `done`. The close code and the close reason are RFC 6455 section 7.4.1
 and cannot change; the `error.code`, the constructor, and the message are `ws`'s, and
-are pinned by `tests/compat/socket/refusal-codes.test.ts` and
-`tests/compat/socket/refusal-payload-codes.test.ts`.
+are pinned by `tests/compat/socket/refusals.test.ts`.
 
 ## `WS_ERR_*` codes
 
@@ -63,10 +62,10 @@ bounds the receiver's queue of un-decoded socket reads, which in `ws` is
 `Receiver._buffers` (`node_modules/ws/lib/receiver.js:100`) and here is
 `state.pendingInput`; a read arriving while an `allowSynchronousEvents: false` delivery
 is deferred is queued rather than dropped, and the bound is checked at
-`src/compat/socket/codec-inbound.ts:41` against `ws`'s 262144 default, which
-`src/compat/server/server.ts:47` also echoes on `server.options` so
+`src/compat/socket/codec-consumer.ts:24` against `ws`'s 262144 default, which
+`src/compat/server/server.ts:51` also echoes on `server.options` so
 `Object.keys(server.options)` matches.
-`tests/compat/socket/inbound-queue.test.ts` covers that path.
+`tests/compat/socket/limits.test.ts` covers that path.
 
 The two differ in one observable way, which is a divergence and not a gap: `ws` gives the
 two a message each, `Too many buffered chunks` and `Too many message fragments`
@@ -92,7 +91,7 @@ condition `ws` reports some other way, so the addition is additive.
 
 Two of them exist because there is no peer to tell. `ERR_MAX_PAYLOAD` is reported on
 a local `send` the codec refuses, through the send callback or an `error` event, and
-the socket stays open (`tests/compat/socket/max-payload-options.test.ts`); the
+the socket stays open (`tests/compat/client/backpressure.test.ts`, `tests/compat/api-surface.test.ts`); the
 receive path for the same limit reports `WS_ERR_UNSUPPORTED_MESSAGE_LENGTH`, because
 there the peer is the one being answered. `ERR_POLICY_VIOLATION` comes from the
 engine's `policy_violation` status, which `src/engine/ffi/socket_pump.zig:41` returns

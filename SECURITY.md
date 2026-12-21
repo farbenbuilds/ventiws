@@ -81,13 +81,13 @@ memory without limit.
 
 ## Dependency policy
 
-The published package declares no npm runtime dependency. The addon is
-self-contained: µWebZockets is the first-party engine and `napi-zig` the only
-third-party runtime component, both pinned by hash in `build.zig.zon`, and the
-engine vendors BoringSSL, lsquic, libdeflate, zlib, and the rest of its own
-dependencies; [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) records every
-revision and license. Do not add one the standard library or the engine already
-provides.
+The published package declares no npm runtime dependency. The native graph is
+pinned by hash in `build.zig.zon`: `napi-zig` supplies the N-API glue,
+`uWebZockets` and `zslay` are first-party, and `libdeflate` is the pinned
+compression source the codec links directly. The engine vendors BoringSSL,
+lsquic, zlib, and its own copy of libdeflate;
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) records every revision and
+license. Do not add one the standard library or the engine already provides.
 
 ## Verification
 

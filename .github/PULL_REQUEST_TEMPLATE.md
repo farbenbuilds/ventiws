@@ -50,3 +50,5 @@ current train, or starts the next patch's train after a stable version. See
 - [ ] Public type changes are reflected in the generated declarations.
 - [ ] Documentation and [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)
       are updated for surface, limit, or dependency changes.
+- [ ] The [developer wiki](https://github.com/farbenbuilds/ventiws/wiki) is
+      updated per the wiki rule in [CONTRIBUTE.md](../CONTRIBUTE.md#pull-requests).
