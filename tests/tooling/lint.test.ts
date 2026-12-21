@@ -1,6 +1,7 @@
 // The lint gate has three copies that must agree: the config that enables the vendored
-// anti-slop rules, the pinned fork, and the local rules that ban OOP, enums, and emoji.
-// Each is checked where it is declared, because a rule nobody enabled is a rule nobody has.
+// anti-slop rules, the pinned dependencies, and the local rules that ban OOP, enums, and
+// emoji. Each is checked where it is declared, because a rule nobody enabled is a rule
+// nobody has.
 
 import { readFileSync } from "node:fs";
 

@@ -41,4 +41,4 @@ jobs:
           version: 0.17.1
 
       - name: Check formatting
-        run: zig fmt --check --exclude zig-pkg src build.zig
+        run: zig fmt --check --exclude zig-pkg src tests build.zig engine_tests.zig
