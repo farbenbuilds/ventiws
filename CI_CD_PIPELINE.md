@@ -181,13 +181,15 @@ divergences that already exist are written up in
 
 `autobahn.yml` is one job expanded into a four-entry matrix. Each entry builds
 the public bundle and addon, then hands the target to the SHA-pinned
-`farbenbuilds/autobahn-action` (v1.0.3), which starts the fuzzing container,
+`farbenbuilds/autobahn-action` (v1.0.4), which starts the fuzzing container,
 probes `tests/autobahn/echo-server.mjs`, and owns the verdict. The slices are
 groups 1-7 and 9-11, then 12, 13.1-13.3, and 13.4-13.7; their union is the full
 517-case selection with no exclusions. `fail-fast: false` keeps every slice
-running, and `fail-on: failed` fails its job on any failed case. Group 13 is
-split because the full `13.*` selection exited 137 while `12.*` passed all 90
-cases, and `11.*` folds into core because the suite selects no cases there.
+running, and `fail-on: failed` fails its job on any failed case. The action
+caps PyPy's GC nursery with `PYPY_GC_NURSERY=4MB`: PyPy sizes its nursery from
+CPU cache, and large-cache 8 GiB runners previously exhausted memory and
+SIGKILLed the container (exit 137) in groups 12 and 13. `11.*` folds into core
+because the suite selects no cases there.
 
 The target is a standalone `WebSocketServer` from the built `ventiws` package with
 `permessage-deflate` enabled; it echoes every message with its original opcode and

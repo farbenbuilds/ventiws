@@ -94,8 +94,8 @@ jobs:
         run: pnpm build
 
       - name: Run the Autobahn suite
-        # v1.0.3
-        uses: farbenbuilds/autobahn-action@3c6e929aa9edbe4e12605ded9daabd00b5b3c90a
+        # v1.0.4
+        uses: farbenbuilds/autobahn-action@a20fc2a7fdadfd84a35dfacf69b991962536aa5a
         with:
           url: ws://127.0.0.1:9001
           server-command: node tests/autobahn/echo-server.mjs

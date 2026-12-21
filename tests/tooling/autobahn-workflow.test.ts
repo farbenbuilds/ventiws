@@ -20,7 +20,7 @@ const workflow = read("../../.github/workflows/autobahn.yml");
 const packageJson = read("../../package.json");
 const target = targetSource("echo-server.mjs");
 
-const ACTION = "farbenbuilds/autobahn-action@3c6e929aa9edbe4e12605ded9daabd00b5b3c90a";
+const ACTION = "farbenbuilds/autobahn-action@a20fc2a7fdadfd84a35dfacf69b991962536aa5a";
 
 const REMOVED = [
   "docker.ts",
@@ -64,7 +64,7 @@ const REMOVED = [
 test("the workflow runs the SHA-pinned action with the full selection and a real failure policy", () => {
   for (const needle of [
     `uses: ${ACTION}`,
-    "# v1.0.3",
+    "# v1.0.4",
     "server-command: node tests/autobahn/echo-server.mjs",
     "url: ws://127.0.0.1:9001",
     "cases: ${{ matrix.cases }}",
