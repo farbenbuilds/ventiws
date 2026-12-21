@@ -56,7 +56,7 @@ jobs:
     # squash merge puts every commit body into the message on `main`.
     if: ${{ !startsWith(github.event.head_commit.message, 'chore(release):') }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           # `bump-version` scans `git log` for the previous bump commit; a depth-1 checkout
           # has none and writes no changelog section.
