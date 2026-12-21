@@ -1,0 +1,162 @@
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 5
+    groups:
+      actions-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+    commit-message:
+      prefix: "ci(actions)"
+    assignees:
+      - "Coder-Blue"
+    labels:
+      - "enhancement"
+      - "release:skip"
+
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 5
+    groups:
+      deps-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+    commit-message:
+      prefix: "chore(deps)"
+    assignees:
+      - "Coder-Blue"
+    labels:
+      - "enhancement"
+      - "release:skip"
+
+  - package-ecosystem: "npm"
+    directory: "/examples/bun-ventiws"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 5
+    groups:
+      bun-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+    commit-message:
+      prefix: "chore(deps)"
+    assignees:
+      - "Coder-Blue"
+    labels:
+      - "enhancement"
+      - "release:skip"
+
+  - package-ecosystem: "npm"
+    directory: "/examples/effect-rpc-ventiws"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 5
+    groups:
+      effect-rpc-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+    commit-message:
+      prefix: "chore(deps)"
+    assignees:
+      - "Coder-Blue"
+    labels:
+      - "enhancement"
+      - "release:skip"
+
+  - package-ecosystem: "npm"
+    directory: "/examples/express-session-ventiws"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 5
+    groups:
+      express-session-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+    commit-message:
+      prefix: "chore(deps)"
+    assignees:
+      - "Coder-Blue"
+    labels:
+      - "enhancement"
+      - "release:skip"
+
+  - package-ecosystem: "npm"
+    directory: "/examples/hono-ventiws"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 5
+    groups:
+      hono-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+    commit-message:
+      prefix: "chore(deps)"
+    assignees:
+      - "Coder-Blue"
+    labels:
+      - "enhancement"
+      - "release:skip"
+
+  - package-ecosystem: "npm"
+    directory: "/examples/vanilla-ventiws"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 5
+    groups:
+      vanilla-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+    commit-message:
+      prefix: "chore(deps)"
+    assignees:
+      - "Coder-Blue"
+    labels:
+      - "enhancement"
+      - "release:skip"
