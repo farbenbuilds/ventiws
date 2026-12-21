@@ -22,27 +22,12 @@ export const REPORTS_HOST_DIR = join(HERE, "reports");
 export const REPORT_INDEX_HOST_PATH = join(REPORTS_HOST_DIR, "servers", "index.json");
 export const SUMMARY_HOST_PATH = join(REPORTS_HOST_DIR, "summary.json");
 
-/// A sharded run gives every shard its own report tree and spec, so two containers cannot write
-/// into the same bind mount; a single shard keeps the unsplit layout.
-export function shardReportsDir(id: number): string {
-  return join(REPORTS_HOST_DIR, `shard-${id}`);
-}
-
-export function shardSpecPath(id: number): string {
-  return join(shardReportsDir(id), "fuzzingclient.json");
-}
-
-export function shardReportIndexPath(id: number): string {
-  return join(shardReportsDir(id), "servers", "index.json");
-}
-
 export const PACKAGE_ROOT = resolve(HERE, "..", "..");
 export const TARGET_ENTRY_PATH = join(HERE, "target.ts");
 
 import type { SuiteMode } from "./expected-cases.ts";
 
-/// The config a mode selects. The container always mounts it at the same path,
-/// so only the host side of the bind changes.
+/// The config a mode selects; only the host side of the bind differs.
 export function configFor(mode: SuiteMode): string {
   return mode === "framing" ? CONFIG_FRAMING_HOST_PATH : CONFIG_HOST_PATH;
 }

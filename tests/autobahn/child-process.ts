@@ -43,12 +43,11 @@ export function forwardStderr(child: TargetChild): readonly string[] {
   return lines;
 }
 
-/// Tracks every live target child and reaps them all on an interrupt.
+/// Tracks every live target child and reaps it on an interrupt.
 ///
-/// A sharded run owns one target per shard, and a process that exits while an
-/// engine thread still holds a bound listener leaks both the thread and the
-/// socket. The handlers are installed once per process, so four shards do not
-/// accumulate four sets of listeners.
+/// A process that exits while an engine thread still holds a bound listener leaks
+/// both the thread and the socket. The handlers are installed once per process, so
+/// repeated invocations do not accumulate listener sets.
 const STOP_TIMEOUT_MS = 10_000;
 const SIGNAL_EXIT_CODE = 130;
 

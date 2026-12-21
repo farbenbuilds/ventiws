@@ -71,9 +71,16 @@ which of the two it is.
 
 ## Re-recording the Autobahn baseline
 
-`node tests/autobahn/run.ts --from-report PATH` reads an existing
-`servers/index.json` and produces the same summary and the same exit code a full run
-does, with no container, no target, and no network. Recording that report is the
-part that needs the digest-pinned fuzzing client, a frozen Python 2.7 image and so
-a Docker-capable host. Record on a Docker-capable host, copy the report out, gate it
-anywhere.
+The workflow runs the digest-pinned fuzzing client through
+`farbenbuilds/autobahn-action`, then applies the committed baseline gate with
+`node tests/autobahn/gate-cli.ts --full --from-report PATH`. The action writes
+the raw report and its own summary; the gate adds the capacity classification,
+count contract, and known-failure drift. The workflow keeps the raw report in the
+`autobahn-report` artifact and uploads the compact gate verdict as `autobahn-gate`
+after the gate runs, including on failure. Because the gate is a pure function of
+the report, it needs no container, target, or network, so an existing
+`servers/index.json` can be gated anywhere with that command.
+
+`pnpm test:autobahn` runs the local runner against the target and the same
+digest-pinned image; add `-- --full` for all 517 cases. `--from-report PATH`
+gates an existing report locally without Docker.

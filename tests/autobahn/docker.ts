@@ -65,7 +65,8 @@ function onSignal(): void {
   remove([...state.names]);
 }
 
-/// Installed at most once per process, which keeps a four-shard run from accumulating four listener sets.
+/// Installed at most once per process, so repeated invocations do not accumulate
+/// listener sets.
 export function registerContainer(client: DockerClient, name: string): void {
   state.clients.set(client, name);
   state.names.add(name);
@@ -79,10 +80,4 @@ export function registerContainer(client: DockerClient, name: string): void {
 /// Drops a client that has exited, so the interrupt path does not signal a gone process.
 export function forgetContainer(client: DockerClient): void {
   state.clients.delete(client);
-}
-
-/// Called on the normal path too, so a failed shard cannot leave a container the next run collides with.
-export function removeContainer(name: string): void {
-  if (!state.names.has(name)) return;
-  remove([name]);
 }

@@ -16,7 +16,7 @@ describe("engine path matching", () => {
   });
 
   it("treats the harness and its toolchain as engine-relevant", () => {
-    expect(isEnginePath("tests/autobahn/shard-plan.ts")).toBe(true);
+    expect(isEnginePath("tests/autobahn/target.ts")).toBe(true);
     expect(isEnginePath(".github/workflows/autobahn.yml")).toBe(true);
     expect(isEnginePath("build.zig.zon")).toBe(true);
     expect(isEnginePath("pnpm-lock.yaml")).toBe(true);

@@ -3,7 +3,7 @@
 ///
 /// It runs before any toolchain is installed: the decision needs git and nothing
 /// else, so a skipped run costs a checkout and a diff rather than a Zig build, an
-/// image pull, and a sharded suite.
+/// image pull, and the full suite.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

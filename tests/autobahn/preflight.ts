@@ -1,7 +1,7 @@
 import { loadVentiwsAddon } from "./target-runtime.ts";
 
 /// Loads the native addon and prints what it is, so a runtime that cannot dlopen the
-/// artifact fails in seconds instead of after a full sharded suite.
+/// artifact fails in seconds instead of after the full suite.
 const addon = loadVentiwsAddon();
 
 process.stdout.write(

@@ -1,49 +1,29 @@
-import { spawn } from "node:child_process";
-import { forwardStderr, readLines } from "./child-process.ts";
-import type { TargetChild } from "./child-process.ts";
-import { releaseTarget, stopChild, trackTarget } from "./child-process.ts";
 import { DEFAULT_TARGET_HOST, DEFAULT_TARGET_PORT, TARGET_ENTRY_PATH } from "./paths.ts";
 import { decodeTargetReady } from "./target-runtime.ts";
 import type { TargetReady } from "./target-runtime.ts";
+import { forwardStderr, readLines } from "./child-process.ts";
+import type { TargetChild } from "./child-process.ts";
+import { releaseTarget, stopChild, trackTarget } from "./child-process.ts";
+import { spawn } from "node:child_process";
 
 export type TargetProcess = {
   readonly ready: TargetReady;
   stop(): Promise<void>;
 };
 
-/// Explicit port and host rather than a process-global environment, because a
-/// sharded run starts one target per shard and they have to differ.
-export type TargetAddress = {
-  readonly port: number;
-  readonly host: string;
-};
-
-type TargetEnvironment = {
-  readonly port: string;
-  readonly host: string;
-};
-
 const READY_TIMEOUT_MS = 30_000;
-const DEFAULT_ADDRESS: TargetAddress = { port: DEFAULT_TARGET_PORT, host: DEFAULT_TARGET_HOST };
 
-/// Resolves the port and host a target binds.
-///
-/// The environment override applies only to the default address. A sharded run
-/// passes an explicit port per shard, and honouring one global override there
-/// would start every shard on the same port, so three of them would fail to bind
-/// and the plan would be discarded with no diagnostic.
-function environment(address: TargetAddress, explicit: boolean): TargetEnvironment {
-  const port = explicit
-    ? address.port
-    : Number(process.env["AUTOBAHN_TARGET_PORT"] ?? address.port);
-
-  const host = explicit ? address.host : (process.env["AUTOBAHN_TARGET_HOST"] ?? address.host);
-
-  return { port: String(port), host };
+function targetEnvironment() {
+  // The environment override keeps a local run from colliding with a port
+  // another process already holds.
+  return {
+    port: process.env["AUTOBAHN_TARGET_PORT"] ?? String(DEFAULT_TARGET_PORT),
+    host: process.env["AUTOBAHN_TARGET_HOST"] ?? DEFAULT_TARGET_HOST,
+  };
 }
 
-function launch(address: TargetAddress, explicit: boolean): TargetChild {
-  const { port, host } = environment(address, explicit);
+function launch(): TargetChild {
+  const { port, host } = targetEnvironment();
 
   return spawn(process.execPath, [TARGET_ENTRY_PATH], {
     env: { ...process.env, AUTOBAHN_TARGET_PORT: port, AUTOBAHN_TARGET_HOST: host },
@@ -57,12 +37,11 @@ function describeExit(code: number | null, signal: NodeJS.Signals | null, detail
   return detail === "" ? reason : `${reason}: ${detail}`;
 }
 
-/// Starts one target and resolves once it has reported its bound port. The child
-/// is reaped on every path out of the runner, so a failed probe, a failed gate,
-/// and SIGINT all leave no engine thread behind.
-export function startTarget(address?: TargetAddress): Promise<TargetProcess> {
-  const explicit = address !== undefined;
-  const child = launch(address ?? DEFAULT_ADDRESS, explicit);
+/// Starts the target and resolves once it has reported its bound port. The
+/// child is reaped on every path out of the runner, so a failed probe or
+/// SIGINT leaves no engine thread behind.
+export function startTarget(): Promise<TargetProcess> {
+  const child = launch();
   trackTarget(child);
   const stderrLines = forwardStderr(child);
 
@@ -73,8 +52,6 @@ export function startTarget(address?: TargetAddress): Promise<TargetProcess> {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      // A child that never reported a port is still holding the listener and
-      // the engine thread, so the rejection path reaps it too.
       releaseTarget(child);
       void stopChild(child);
       reject(error);
@@ -110,29 +87,4 @@ export function startTarget(address?: TargetAddress): Promise<TargetProcess> {
       });
     });
   });
-}
-
-/// Starts every shard's target and resolves only when all of them are listening.
-///
-/// One round rather than a `Promise.all` per shard, so a target that cannot bind
-/// fails in seconds with a named error instead of leaving the other shards to
-/// finish a run against a peer that was never there. Targets already started are
-/// reaped before the error propagates.
-export async function startTargets(
-  addresses: readonly TargetAddress[],
-): Promise<readonly TargetProcess[]> {
-  const started: TargetProcess[] = [];
-
-  try {
-    for (const address of addresses) started.push(await startTarget(address));
-  } catch (error) {
-    await stopTargets(started);
-    throw error;
-  }
-
-  return started;
-}
-
-export async function stopTargets(targets: readonly TargetProcess[]): Promise<void> {
-  await Promise.all(targets.map((target) => target.stop()));
 }

@@ -9,7 +9,8 @@ import type { SuiteMode } from "./expected-cases.ts";
 import { REPORTS_HOST_DIR, REPORT_INDEX_HOST_PATH } from "./paths.ts";
 import { parseReportIndex, toCaseReports } from "./report-index.ts";
 import type { CaseReport } from "./report-index.ts";
-import { shardContainerName } from "./shard-plan.ts";
+
+const CONTAINER_NAME = "ventiws-autobahn";
 
 /// The report directory is wiped first so a stale `index.json` from an earlier
 /// run can never be read as this run's evidence.
@@ -60,13 +61,12 @@ export function runContainer(input: {
   });
 }
 
-/// Runs the unsplit configuration, which is what every local run and every
-/// `AUTOBAHN_SHARDS=1` run uses.
+/// Runs the configured selection, which is what a local run uses.
 export function runFuzzingClient(mode: SuiteMode): Promise<number> {
   return runContainer({
     configHostPath: configFor(mode),
     reportsHostDir: REPORTS_HOST_DIR,
-    name: shardContainerName(0),
+    name: CONTAINER_NAME,
   });
 }
 

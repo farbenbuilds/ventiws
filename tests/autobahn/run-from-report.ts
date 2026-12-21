@@ -10,12 +10,11 @@ import type { RunOptions } from "./run-options.ts";
 
 /// Gates an existing report instead of running the suite.
 ///
-/// The generation half of the harness needs the digest-pinned fuzzing client, which is
-/// a frozen Python 2.7 image and so a Docker-capable host. The evaluation half needs
-/// nothing at all: `evaluateGate` is a pure function of a case list, and this is the
-/// whole of the rest. Treating "I have no Docker" as "I cannot check the gate" made a
-/// local limitation look like a property of the protocol work, and it is the reason a
-/// protocol fix could not ship with a regenerated baseline.
+/// The generation half needs the digest-pinned fuzzing client, which is a frozen
+/// Python 2.7 image and so a Docker-capable host. The evaluation half needs
+/// nothing at all: `evaluateGate` is a pure function of a case list, and this is
+/// the whole of the rest. Treating "I have no Docker" as "I cannot check the gate"
+/// made a local limitation look like a property of the protocol work.
 export async function executeFromReport(options: RunOptions): Promise<AutobahnSummary> {
   const path = options.fromReport;
 
@@ -37,7 +36,6 @@ export async function executeFromReport(options: RunOptions): Promise<AutobahnSu
       gate: null,
       cases: [],
       failure: `autobahn: ${detail}`,
-      shards: [],
     });
   }
 
@@ -53,6 +51,5 @@ export async function executeFromReport(options: RunOptions): Promise<AutobahnSu
     gate,
     cases,
     failure: null,
-    shards: [],
   });
 }
