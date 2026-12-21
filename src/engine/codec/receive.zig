@@ -1,7 +1,8 @@
 //! The receive half of the frame codec: bytes in, decoded events out, no queue, and no
 //! knowledge of the caller. The frame state machine is `zslay.Conn`, the engine's own.
 
-const zslay = @import("tachyon").zslay;
+const tachyon = @import("tachyon");
+const zslay = tachyon.zslay;
 const events = @import("events.zig");
 const complete = @import("complete.zig");
 const accumulate = @import("accumulate.zig");
@@ -9,7 +10,6 @@ const fragments = @import("fragments.zig");
 const growth = @import("growth.zig");
 const inflate = @import("inflate.zig");
 const limits = @import("limits.zig");
-const utf8 = @import("utf8.zig");
 
 pub const Kind = events.Kind;
 pub const Failure = events.Failure;
@@ -35,7 +35,7 @@ pub fn receive() type {
         /// Opcode of the message being reassembled, or null between messages. `zslay` tracks it
         /// too; this copy is here because an empty frame never reaches the payload path.
         message_opcode: ?zslay.Opcode = null,
-        utf8_state: utf8.State = .{},
+        utf8_state: tachyon.Utf8State = .{},
 
         /// The fragment boundaries and the text policy; `fragments.zig` owns the arithmetic.
         parts: fragments.Fragments = .{},

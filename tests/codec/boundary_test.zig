@@ -112,3 +112,38 @@ test "the fragment ceiling supports the 4 MiB / 64 Autobahn case" {
     for (0..65_536) |end| try parts.note(end, ceiling);
     try parts.note_final(ceiling);
 }
+
+test "a multi-byte payload split inside any read yields the same event" {
+    const text = "a\xe2\x82\xac\xf0\x9f\x92\xa9z";
+    const mask = [4]u8{ 3, 1, 4, 1 };
+    var whole: [64]u8 = undefined;
+    const frame = (Frame{ .opcode = .text, .payload = text, .mask = mask }).bytes(&whole);
+    for (1..frame.len) |split| {
+        var buffer: [64]u8 = undefined;
+        const encoded = (Frame{ .opcode = .text, .payload = text, .mask = mask }).bytes(&buffer);
+        var peer = support.server();
+        try testing.expectEqual(codec.Outcome.ok, peer.feed(encoded[0..split]).outcome);
+        try testing.expectEqual(codec.Outcome.ok, peer.feed(encoded[split..]).outcome);
+        try testing.expectEqualStrings(text, (try support.take_only(&peer)).payload);
+    }
+}
+
+test "invalid UTF-8 split across reads is still refused" {
+    const cases = [_][]const u8{
+        "\xc3",
+        "\xe2\x82",
+        "\xc0\x80",
+        "\xed\xa0\x80",
+        "\xf4\x90\x80\x80",
+    };
+    for (cases) |payload| {
+        var buffer: [64]u8 = undefined;
+        const frame = (Frame{ .opcode = .text, .payload = payload, .mask = .{ 2, 7, 1, 8 } }).bytes(&buffer);
+        for (0..frame.len) |split| {
+            var peer = support.server();
+            _ = peer.feed(frame[0..split]);
+            _ = peer.feed(frame[split..]);
+            try testing.expectEqual(codec.Failure.invalid_utf8, peer.pending_failure().?);
+        }
+    }
+}

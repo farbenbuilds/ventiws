@@ -2,10 +2,9 @@
 //! is kept apart from consuming its bytes so each raises the error that actually happened.
 
 const std = @import("std");
-const zslay = @import("tachyon").zslay;
-const close_payload = @import("close_payload.zig");
+const tachyon = @import("tachyon");
+const zslay = tachyon.zslay;
 const events = @import("events.zig");
-const utf8 = @import("utf8.zig");
 const receive = @import("receive.zig");
 
 const Kind = events.Kind;
@@ -60,8 +59,9 @@ pub fn finish(comptime State: type, peer: *State) anyerror!Finished {
 /// needs its sequence closed; a compressed one was staged, so its inflated bytes are the
 /// first the validator sees.
 fn valid_text(comptime State: type, peer: *State, payload: []const u8) bool {
-    if (peer.inflate.is_compressed()) return std.unicode.utf8ValidateSlice(payload);
-    return utf8.complete(peer.utf8_state);
+    if (peer.inflate.is_compressed()) return tachyon.is_valid_utf8(payload);
+    peer.utf8_state.finish() catch return false;
+    return true;
 }
 
 /// `maxPayload` bounds the *delivered* message, so a peer inflating a small payload to a
@@ -80,9 +80,20 @@ fn finish_control(comptime State: type, peer: *State, opcode: zslay.Opcode, payl
     return .{
         .kind = kind,
         // Only a close payload splits into code and reason; a ping or pong carries its bytes whole.
-        .code = if (kind == .close) close_payload.close_code(payload) else 0,
-        .payload = if (kind == .close) close_payload.close_reason(payload) else payload,
+        .code = if (kind == .close) close_code(payload) else 0,
+        .payload = if (kind == .close) close_reason(payload) else payload,
     };
+}
+
+/// An empty close payload means no status, which `ws` reports as 1005; the event uses 0.
+fn close_code(payload: []const u8) u16 {
+    if (payload.len < 2) return 0;
+    return std.mem.readInt(u16, payload[0..2][0..2], .big);
+}
+
+fn close_reason(payload: []const u8) []const u8 {
+    if (payload.len < 2) return payload[0..0];
+    return payload[2..];
 }
 
 /// The three close-payload faults. `zslay` validates all three but reports two of them
@@ -90,10 +101,11 @@ fn finish_control(comptime State: type, peer: *State, opcode: zslay.Opcode, payl
 /// order is the one `ws` uses at `node_modules/ws/lib/receiver.js`. `validate_utf8` is
 /// `ws`'s `skipUTF8Validation`, which skips only the reason's UTF-8 pass.
 fn validate_close(payload: []const u8, validate_utf8: bool) !void {
+    if (payload.len == 0) return;
     if (payload.len == 1) return error.InvalidControlPayloadLength;
-    if (!close_payload.has_valid_code(payload)) return error.InvalidCloseCode;
+    if (!tachyon.is_valid_close_code(close_code(payload))) return error.InvalidCloseCode;
     if (!validate_utf8) return;
-    zslay.frame.validate_close_payload(payload) catch |err| {
+    tachyon.validate_close_payload(payload) catch |err| {
         return if (err == error.InvalidUtf8) error.InvalidUtf8 else error.ProtocolError;
     };
 }
