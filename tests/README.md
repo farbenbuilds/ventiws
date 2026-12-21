@@ -43,5 +43,4 @@ and [Kent C. Dodds on the testing trophy](https://kentcdodds.com/blog/the-testin
 pnpm test                         # all Vitest suites after building both addons
 pnpm exec vitest run tests/compat # one layer
 pnpm test:compat                  # the ws conformance layer
-pnpm test:autobahn                # the external RFC 6455 gate
 ```

@@ -65,8 +65,9 @@ of ventiws.
 
 Node owns the transport and a pure Zig frame codec owns the framing; the split is
 recorded as [ADR 0001](docs/adr/0001-transport-and-framing-ownership.md). The engine
-carries its own RFC 6455 round trip for the Autobahn and benchmark routes
-(`tests/binding/socket-echo.test.ts`), and the upgrade route runs on the codec
+carries its own RFC 6455 round trip for the benchmark route
+(`tests/binding/socket-echo.test.ts`), and the upgrade route the public surface
+and the Autobahn target use runs on the codec
 through `src/engine/ffi/codec_*.zig` and `src/compat/socket/codec-*.ts`. The client
 is the other half of the same decision: `new WebSocket(address)` opens an
 `http.ClientRequest`, checks every field of the 101 rather than its status, and
@@ -110,20 +111,19 @@ connections, so it is a memory decision and not a parity gap. The two routes rep
 their own ceilings: `engineLimits().messageBytes` for the engine, and the codec
 reads the per-connection `maxPayload` it was given.
 
-`message_capacity` was raised from 32 KiB to 64 KiB, the suite's largest group-1
-payload, which is what the six group-1 cases were failing on. The cost is about
-22 MB per live server, because the message slab, the write queue, the RFC 7692
-scratch, the cluster inbox, and both staging rings all scale with it. The harness
-derives its capacity model from `engineLimits().messageBytes` rather than
-restating the number, so raising the constant moves the model with it.
+`message_capacity` is 64 KiB, the largest payload the engine route accepts. The
+cost is about 22 MB per live server, because the message slab, the write queue,
+the RFC 7692 scratch, the cluster inbox, and both staging rings all scale with it.
+`engineLimits().messageBytes` reports the constant rather than restating it, so
+raising it moves the model with it.
 
 `engineLimits` reports the compiled capacities to JavaScript so the promise these
 rows make is checkable rather than restated. A hardcoded TypeScript copy is how the
 cap came to be 64 KiB in the engine while a test still asserted 32 KiB and passed.
 
 `pnpm bench` refuses a payload above the ceiling instead of comparing absent
-against present, and `tests/autobahn/` reports capacity-blocked cases as
-`skipped-capacity` rather than folding them into a pass or a failure.
+against present. The codec route the public surface and the Autobahn target use
+is bounded by each connection's `maxPayload`, not by this constant.
 
 ## Shared with the engine
 
@@ -162,64 +162,18 @@ difference from `ws` that is deliberate rather than a surface to build.
 
 ## RFC 6455 conformance
 
-The gate is a regression gate over the cases `tests/autobahn/baseline.json` lists.
-A failure outside the list fails the run, and a listed case that starts passing is
-reported and fails the run until the list is shortened. Drift is only ever reported
-for a listed id, so the gate constrains the listed cases and nothing else: a case
-that was never listed and starts passing produces no violation, and no baseline
-needs regenerating for it. A listed case that a protocol fix moves does need a
-regenerated baseline, which takes one recorded run of the digest-pinned suite on a
-Docker-capable host.
+`autobahn.yml` runs the SHA-pinned `farbenbuilds/autobahn-action` against the
+built public `WebSocketServer` echo target in `tests/autobahn/echo-server.mjs`.
+The target enables `permessage-deflate` and echoes each message with its original
+opcode, so the suite measures the shipped codec route rather than the development
+engine route.
 
-**Current state, from `.github/workflows/autobahn.yml` run 36735219994, recorded in
-`tests/autobahn/baseline.json`:** the full 517-case selection ran because the
-Autobahn target now negotiates `permessage-deflate`; 414 of 422 evaluated cases
-passed, 7 non-strict, 8 failed, and 95 are capacity-blocked. The eight failures
-are the group-9 rate cases below.
-
-| Group | Failing | What the report says                                                                                                                                                                                                                                                                                                                                                               |
-| ----- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 9     | 8       | Rate rather than conformance: each case sends 1000 messages as fast as the peer will take them, and the suite marks the case failed when the agent cannot sustain the rate. The boundary is the payload size, not the message cap, because group 1's 65536-byte cases pass. The inbound ring holds 64 messages and the Node main thread drains it, so a burst outruns the consumer |
-
-Groups 12 and 13 left the baseline in the same run: all 132 previously listed
-deflate cases passed once the target negotiated the extension, and the two rows
-that still fail (`12.4.9`, `12.4.14`) are capacity-blocked rather than listed,
-because group 12's dataset 4 slices a decoded string by code points and its
-65536-code-point row encodes to up to 65563 UTF-8 bytes. The wiring is
-`RawConfig.permessage_deflate` in `src/engine/server/options.zig:46` and
-`.compression = .permessage_deflate` in
-`src/engine/server/connections.zig:18`.
-
-`permessage_deflate` crosses `NativeServerConfig` in `src/binding/native.ts`,
-`RawConfig` and `Limits` in `src/engine/server/options.zig` carry it, and
-`attach_route` registers the compression. The pinned engine's own Autobahn target
-enables it on the same route:
-
-```zig
-// zig-pkg/uWebZockets-1.7.0-.../tests/autobahn/main.zig:19
-_ = try app.ws("/", .{
-    .message = echo_message,
-    .compression = .permessage_deflate,
-    .max_frame_size = max_message_size,
-});
-```
-
-```zig
-// src/engine/server/connections.zig:25
-_ = try app.ws(target.config.path_slice(), .{
-    .open = Trampoline.open,
-    .message = Trampoline.message,
-    .close = Trampoline.close,
-    .compression = compression,
-    .max_frame_size = target.config.limits.max_frame_bytes,
-    .max_message_size = target.config.limits.max_message_bytes,
-});
-```
-
-`ServerConfig.compression_stride` is called from `layout_offsets`
-unconditionally, so the engine reserved the paired deflate scratch for every
-configuration and enabling the extension turns that dead slab into function at no
-additional memory.
+Every run selects groups 1-7 and 9-13 with no exclusions, all 517 cases, and sets
+`fail-on: failed`: a failed case fails the job. The action starts the fuzzing
+container, owns the verdict, annotates failures, and uploads the raw report as the
+`autobahn-report` artifact. There is no committed baseline, diff gate, shard plan,
+or local runner between the suite and the verdict, so a regression cannot be
+reclassified into a pass.
 
 A PyPI install of the suite is not a substitute for the digest-pinned image: the
 published package is a broken Python 2 relic, and a `2to3` port of the `v25.10.1`
@@ -437,5 +391,4 @@ The other three are a kept difference, and none is a gap:
 | `tests/conformance/**`                                                                           | The same scenario run against `ws` and ventiws, comparing observable behavior                                                                                  | done   |
 | `bench/**`                                                                                       | Measured echo throughput against `ws` on the same host, with provenance                                                                                        | done   |
 | `tests/autobahn/**`                                                                              | RFC 6455 conformance through the digest-pinned fuzzing client                                                                                                  | done   |
-| `tests/autobahn/{shard-plan,shard-weights,diff-gate,run-options}.test.ts`                        | The shard partition, the weight table's self-check, the skip decision, and the flag parser                                                                     | done   |
 | `src/engine-tests/socket/connections_test.zig`                                                   | The payload boundary with two live connections, which the Autobahn suite cannot reproduce                                                                      | done   |

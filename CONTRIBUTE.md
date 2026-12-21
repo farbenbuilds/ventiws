@@ -38,7 +38,6 @@ plus `pnpm install`.
 | `pnpm test`             | vitest   | Rebuild the addon, then every suite serially                                                                           |
 | `pnpm test:watch`       | vitest   | Rebuild the addon, then rerun on change                                                                                |
 | `pnpm test:compat`      | vitest   | The `ws` conformance suite in `tests/conformance`                                                                      |
-| `pnpm test:autobahn`    | node     | The RFC 6455 suite; `-- --full` selects all 517 cases                                                                  |
 | `pnpm bench`            | node     | Echo throughput across the facade, `ws`, the engine route, uWebSockets.js, and Socket.IO; `--gate` applies the verdict |
 | `pnpm typecheck`        | tsc      | `tsconfig.json` then `tsconfig.test.json`, no emit                                                                     |
 | `pnpm typecheck:dist`   | tsc      | Built declarations through the `exports` map; needs `tsdown`                                                           |
@@ -54,8 +53,8 @@ plus `pnpm install`.
 | `pnpm prepublishOnly`   | pnpm     | `pnpm build`, run by pnpm before publishing                                                                            |
 
 `pnpm build:binding` produces `zig-out/lib/ventiws.node` for the published
-codec surface and `zig-out/lib/ventiws-engine.node` for tests, Autobahn, and
-the engine benchmark row. Release builds pass `-Dengine-addon=false`; the
+codec surface and `zig-out/lib/ventiws-engine.node` for tests and the engine
+benchmark row. Release builds pass `-Dengine-addon=false`; the
 engine artifact is never published or copied into `dist/`. See ADR 0003.
 
 `tsdown` rewrites the `exports` map on every build, so the `types` and
@@ -124,9 +123,9 @@ reviewer checks:
   latter resolving the built bundle through the package `exports` map.
 - `ws` compatibility tests run the same scenario against both libraries and
   compare observable behavior; `ws` is a devDependency and is never shipped.
-- A protocol change needs the Autobahn gate, which `autobahn.yml` starts for any
-  `.zig`, `build.zig.zon`, or `tests/autobahn/` change, and `pnpm test:autobahn`
-  runs it by hand with Docker.
+- A protocol change needs the Autobahn suite, which `autobahn.yml` starts for any
+  `.zig`, `build.zig.zon`, or `tests/autobahn/` change. It runs the pinned action
+  over the full selection against `tests/autobahn/echo-server.mjs`.
 - Zig unit tests live in `src/engine-tests/`, one `<module>_test.zig` per testable
   module, aggregated by `root.zig` and entered through `src/engine_tests.zig`.
   Run them with `zig build test`. When a unit under test allocates, use a

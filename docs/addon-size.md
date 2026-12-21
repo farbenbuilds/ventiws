@@ -13,8 +13,8 @@ Node's `http.Server` and `upgrade` event, and a Zig frame codec over the adopted
 boundary.
 
 Release builds therefore publish `ventiws.node` with no uWebZockets, BoringSSL,
-lsquic, or QUIC code. The full engine is built as `ventiws-engine.node` for
-tests, Autobahn, and the engine benchmark row, and is never published.
+lsquic, or QUIC code. The full engine is built as `ventiws-engine.node` for tests and the engine
+benchmark row, and is never published.
 
 | Target         | Previous full engine | Published codec addon |                 Delta |
 | -------------- | -------------------: | --------------------: | --------------------: |
@@ -47,8 +47,8 @@ binary scan finds no `lsquic`, `BoringSSL`, `SSL_`, or `EVP_` symbols.
 - The tradeoff is two build products and two explicit loaders. The public
   `engineLimits()` still reports the engine route's compiled capacities because
   that is the existing public contract; the fields are constants, not a claim
-  that the engine is shipped. The engine artifact remains large, but only tests,
-  Autobahn, and the engine benchmark row load it.
+  that the engine is shipped. The engine artifact remains large, but only tests
+  and the engine benchmark row load it.
 
 ## Why the earlier section-GC result was not enough
 

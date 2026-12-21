@@ -74,7 +74,7 @@ will own parsing, buffers, and backpressure.
 - Every script is wired: `build`, `build:binding`, `build:bindings`,
   `stage:publish`, `dev`, `format`,
   `format:check`, `lint`, `lint:fix`, `test`, `test:compat`, `test:watch`,
-  `test:autobahn`, `bench`, `typecheck`, `typecheck:dist`, `release`, and
+  `bench`, `typecheck`, `typecheck:dist`, `release`, and
   `prepublishOnly`. `pnpm typecheck` checks `src`, `tests/types`, and
   the vitest suites through `tsconfig.test.json`; `pnpm build` ends with
   `typecheck:dist`, which checks the built

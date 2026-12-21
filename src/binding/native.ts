@@ -93,6 +93,6 @@ export type EngineAddon = CodecAddon & {
   serverUndeliveredMessages(server: number): bigint;
 };
 
-/// A bench and Autobahn harness name the engine surface this way; aliasing keeps them off
-/// the public loader without a second declaration.
+/// The benchmark harness names the engine surface this way; aliasing keeps it off the
+/// public loader without a second declaration.
 export type VentiAddon = EngineAddon;

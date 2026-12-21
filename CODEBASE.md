@@ -94,8 +94,8 @@ uses the same codec over `http.ClientRequest`.
 
 **The engine route is the µWebZockets one.** The engine binds its own listener and
 routes its own `WebSocket` over the server and socket handles in
-`src/binding/{server,socket}.ts`. It is reached only from `tests/binding/`,
-`tests/autobahn/`, and `bench/`: the public `ws` surface cannot use it, because
+`src/binding/{server,socket}.ts`. It is reached only from `tests/binding/`
+and `bench/`: the public `ws` surface cannot use it, because
 the engine's `WebSocket` holds a `*TcpConnection` carved from a startup slab and
 admits no adopted socket.
 

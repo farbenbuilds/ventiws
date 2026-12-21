@@ -57,8 +57,8 @@ Two socket routes, and the tables name one or the other throughout:
   `src/compat/socket/attach.ts`, and hands its bytes to the Zig frame codec in
   `src/compat/socket/codec-inbound.ts`. This is the route every public surface reaches.
 - **engine route**: a socket created by `attachNativeSocket`, which the facade's
-  constructors never call. It is exercised by `tests/binding/`, `tests/autobahn/`, and
-  `bench/`, and it is where the engine's own RFC 6455 implementation is measured.
+  constructors never call. It is exercised by `tests/binding/` and `bench/`, and
+  it is where the engine's own RFC 6455 implementation is measured.
 
 Node keeps the transport and the Zig codec keeps the framing, on both routes and in
 the client role, because a client masks and a server must not. The rejected
@@ -69,18 +69,17 @@ alternatives are in
 when it is short of `ws` behaviour rather than short of evidence, and the section says
 which of the two it is.
 
-## Re-recording the Autobahn baseline
+## Running the Autobahn suite
 
-The workflow runs the digest-pinned fuzzing client through
-`farbenbuilds/autobahn-action`, then applies the committed baseline gate with
-`node tests/autobahn/gate-cli.ts --full --from-report PATH`. The action writes
-the raw report and its own summary; the gate adds the capacity classification,
-count contract, and known-failure drift. The workflow keeps the raw report in the
-`autobahn-report` artifact and uploads the compact gate verdict as `autobahn-gate`
-after the gate runs, including on failure. Because the gate is a pure function of
-the report, it needs no container, target, or network, so an existing
-`servers/index.json` can be gated anywhere with that command.
+`autobahn.yml` builds the public bundle and addon, then runs the SHA-pinned
+`farbenbuilds/autobahn-action` against `tests/autobahn/echo-server.mjs`. The
+action starts the fuzzing container, selects groups 1-7 and 9-13 with no
+exclusions (all 517 cases), and owns the verdict through `fail-on: failed`. It
+appends the report to the step summary, annotates failures, and uploads the raw
+report as the `autobahn-report` artifact on every outcome.
 
-`pnpm test:autobahn` runs the local runner against the target and the same
-digest-pinned image; add `-- --full` for all 517 cases. `--from-report PATH`
-gates an existing report locally without Docker.
+The target is a standalone `WebSocketServer` from the built `ventiws` package
+with `permessage-deflate` enabled; it echoes each message with its original
+opcode. Run it locally with `pnpm build` and
+`node tests/autobahn/echo-server.mjs`, then point the fuzzing client at
+`ws://127.0.0.1:9001`.

@@ -93,10 +93,10 @@ provides.
 
 [CI_CD_PIPELINE.md](CI_CD_PIPELINE.md) lists every workflow and what each gates
 on, on `ubuntu-24.04` only. The conformance suite compares `ws` and ventiws on
-the same scenarios. The Autobahn harness is a CI job (`autobahn.yml`), gated
-against the committed known-failure baseline, and a case above the engine's
-compiled message capacity is reported as `skipped-capacity` rather than as a
-pass, so a capacity gap cannot read as conformance. The recorded run is in
+the same scenarios. The Autobahn harness is a CI job (`autobahn.yml`) that runs
+the pinned action over the full 517-case selection and sets `fail-on: failed`,
+so a failed case fails the job; the action annotates and uploads the raw report.
+The recorded run is in
 [COMPATIBILITY.md](COMPATIBILITY.md#rfc-6455-conformance).
 
 No gate establishes the absence of defects. Pin an exact version, review the

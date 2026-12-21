@@ -1,91 +1,133 @@
-// The Autobahn job is the RFC 6455 gate, so its pin, inputs, and gate step are
-// contract data rather than prose a reader has to compare against the harness.
+// The Autobahn job is the RFC 6455 gate. Its pin, failure policy, case selection, and the
+// target it starts are contract data, not prose a reader has to compare by hand.
 
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 
-const workflow = readFileSync(
-  new URL("../../.github/workflows/autobahn.yml", import.meta.url),
-  "utf8",
-);
+function read(relative: string): string {
+  return readFileSync(new URL(relative, import.meta.url), "utf8");
+}
 
-const docker = readFileSync(new URL("../autobahn/docker.ts", import.meta.url), "utf8");
-const packageJson = readFileSync(new URL("../../package.json", import.meta.url), "utf8");
+function targetSource(name: string): string {
+  try {
+    return read(`../autobahn/${name}`);
+  } catch {
+    return "";
+  }
+}
+
+const workflow = read("../../.github/workflows/autobahn.yml");
+const packageJson = read("../../package.json");
+const target = targetSource("echo-server.mjs");
 
 const ACTION = "farbenbuilds/autobahn-action@3c6e929aa9edbe4e12605ded9daabd00b5b3c90a";
 const FULL_CASES = "1.* 2.* 3.* 4.* 5.* 6.* 7.* 9.* 10.* 11.* 12.* 13.*";
 
-function expectAll(source: string, needles: readonly string[]): void {
-  for (const needle of needles) expect(source).toContain(needle);
-}
+const REMOVED = [
+  "docker.ts",
+  "preflight.ts",
+  "gate.ts",
+  "gate-cli.ts",
+  "gate-verdict.ts",
+  "gate-counts.ts",
+  "gate.test.ts",
+  "baseline.ts",
+  "baseline.json",
+  "diff-gate-cli.ts",
+  "diff-gate-decision.ts",
+  "diff-gate.test.ts",
+  "run.ts",
+  "run-options.ts",
+  "run-options.test.ts",
+  "run-from-report.ts",
+  "suite.ts",
+  "summary.ts",
+  "summary-format.ts",
+  "report-index.ts",
+  "expected-cases.ts",
+  "probe-echo.ts",
+  "target.ts",
+  "target-runtime.ts",
+  "target-echo.ts",
+  "target-echo.test.ts",
+  "target-lifecycle.ts",
+  "target-process.ts",
+  "child-process.ts",
+  "paths.ts",
+  "inbound-limit.ts",
+  "json-reading.ts",
+  "fuzzingclient.json",
+  "fuzzingclient-framing.json",
+  "shard-plan.ts",
+  "shard-reports.ts",
+] as const;
 
-test("the workflow runs the SHA-pinned Autobahn action with the full selection", () => {
-  expectAll(workflow, [
+test("the workflow runs the SHA-pinned action with the full selection and a real failure policy", () => {
+  for (const needle of [
     `uses: ${ACTION}`,
-    "server-command: node tests/autobahn/target.ts",
+    "# v1.0.3",
+    "server-command: node tests/autobahn/echo-server.mjs",
     "url: ws://127.0.0.1:9001",
     `cases: ${FULL_CASES}`,
     "agent: ventiws",
-    "report-dir: tests/autobahn/reports",
-    "fail-on: never",
-  ]);
-  expect(workflow).not.toMatch(/uses:\s+farbenbuilds\/autobahn-action@v/u);
-  expect(workflow).toContain(`# v1.0.3`);
-});
-
-test("the workflow pins the fuzzing image to the digest the local runner uses", () => {
-  const image = /export const AUTOBAHN_IMAGE =\s*"([^"]+)";/u.exec(docker)?.[1];
-  expect(image).toBeDefined();
-  expect(workflow).toContain(`docker-image: ${image}`);
-  expect(image).toMatch(/^crossbario\/autobahn-testsuite@sha256:[0-9a-f]{64}$/u);
-});
-
-test("reporting, gating, and security survive the replacement", () => {
-  expectAll(workflow, [
-    "permissions:\n  contents: read",
+    "report-dir: autobahn-reports",
+    "fail-on: failed",
     "summary: true",
     "annotate: true",
     "upload-artifact: true",
     "artifact-name: autobahn-report",
-    "retention-days: 30",
-    "node tests/autobahn/gate-cli.ts",
-    "--full",
-    "name: Autobahn engine gate",
-    "node tests/autobahn/diff-gate-cli.ts",
+  ]) {
+    expect(workflow).toContain(needle);
+  }
+
+  expect(workflow).not.toMatch(/uses:\s+farbenbuilds\/autobahn-action@v/u);
+  expect(workflow).not.toContain("fail-on: never");
+});
+
+test("the action owns startup and verdict; no local runner, gate, baseline, or sharding remains", () => {
+  for (const needle of [
+    "gate-cli",
+    "diff-gate",
+    "baseline",
+    "preflight",
+    "AUTOBAHN_SHARDS",
     ".autobahn-watermark",
-  ]);
+    "tests/autobahn/run.ts",
+    "Apply the baseline gate",
+  ]) {
+    expect(workflow).not.toContain(needle);
+  }
+
   expect(workflow).not.toContain("contents: write");
   expect(workflow).not.toContain("secrets.");
-  expect(workflow).not.toContain("AUTOBAHN_SHARDS");
-  expect(workflow).not.toContain("node tests/autobahn/run.ts --full");
-  expect(packageJson).toContain('"test:autobahn": "node tests/autobahn/run.ts"');
-});
-
-test("the final gate verdict uploads separately after the always-running gate", () => {
-  const gate = workflow.slice(
-    workflow.indexOf("- name: Apply the baseline gate"),
-    workflow.indexOf("- name: Upload the gate verdict"),
-  );
-
-  const upload = workflow.slice(
-    workflow.indexOf("- name: Upload the gate verdict"),
-    workflow.indexOf("- name: Record the tested commit"),
-  );
-
-  expect(gate).toContain("if: always()");
-  expect(gate).toContain("--output tests/autobahn/reports/gate.json");
-  expectAll(upload, [
-    "if: always()",
-    "uses: actions/upload-artifact@v4",
-    "name: autobahn-gate",
-    "path: tests/autobahn/reports/gate.json",
-    "if-no-files-found: error",
-  ]);
-  expect(upload).not.toContain("path: tests/autobahn/reports\n");
-});
-
-test("the obsolete sharded runner is gone", () => {
+  expect(workflow).toContain("permissions:\n  contents: read");
+  expect(packageJson).not.toContain("test:autobahn");
   expect(packageJson).not.toContain("AUTOBAHN_SHARDS");
-  expect(() => readFileSync(new URL("../autobahn/shard-plan.ts", import.meta.url))).toThrow();
-  expect(() => readFileSync(new URL("../autobahn/shard-reports.ts", import.meta.url))).toThrow();
+});
+
+test("both push and pull request filters watch the public TypeScript sources", () => {
+  const push = workflow.slice(workflow.indexOf("  push:"), workflow.indexOf("  pull_request:"));
+  const pull = workflow.slice(workflow.indexOf("  pull_request:"), workflow.indexOf("  schedule:"));
+  const blocks = { push, pull_request: pull };
+
+  for (const name of ["push", "pull_request"] as const) {
+    expect(blocks[name], name).toContain('      - "src/**"');
+    expect(blocks[name], name).toContain('      - "tsdown.config.ts"');
+  }
+});
+
+test("the obsolete harness files are gone", () => {
+  for (const name of REMOVED) {
+    expect(() => read(`../autobahn/${name}`)).toThrow();
+  }
+});
+
+test("the target imports the built public package and echoes with the original opcode", () => {
+  expect(target).toContain('from "ventiws"');
+  expect(target).toContain('host: "127.0.0.1"');
+  expect(target).toContain("perMessageDeflate: true");
+  expect(target).toContain("binary: isBinary");
+  expect(target).not.toContain("target-runtime");
+  expect(target).not.toContain("loadEngineAddon");
+  expect(target).not.toContain("ventiws-engine");
 });

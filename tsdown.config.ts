@@ -25,8 +25,8 @@ const hostAddon = "zig-out/lib/ventiws.node";
 /// The repository's own sources import siblings with explicit `.ts` specifiers, which is
 /// what Node's native type stripping needs at runtime and what `allowImportingTsExtensions`
 /// in `tsconfig.json` permits. That is a repository-wide choice rather than a bundle
-/// setting, and it has to be on for the two harnesses under `tests/autobahn/` and
-/// `bench/`, which run `.ts` under plain `node` with no loader shim.
+/// setting, and it has to be on for the `bench/` harness, which runs `.ts` under plain
+/// `node` with no loader shim.
 export default defineConfig({
   /// `logging` is a second entry rather than a root re-export: the root is the `ws`
   /// drop-in surface, and `ventiws/logging` keeps the dev logger opt-in and additive.
