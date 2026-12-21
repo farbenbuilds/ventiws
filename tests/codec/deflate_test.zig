@@ -34,13 +34,24 @@ test "a compressed message survives the strip and the restore" {
     }
 }
 
-test "the stripped tail is the four octets RFC 7692 names" {
+test "an empty message is the canonical one-byte compatibility payload" {
     var compressor: deflate.Compressor = .{};
     defer compressor.deinit();
-    const compressed = try compressor.compress("aaaa", 1 << 20);
-    // What this pins is the *length* on the wire, the packed length less four, so a peer's
-    // `00 00 ff ff` restore lands on the boundary it expects.
-    try testing.expect(compressed.len + deflate.sync_flush_tail.len > 0);
+    try testing.expectEqualSlices(u8, &.{0x00}, try compressor.compress("", 1 << 20));
+}
+
+test "a negotiated 9-bit window emits stored blocks that round-trip" {
+    const message = "ventiws ventiws ventiws ventiws ventiws ventiws ventiws ventiws ventiws";
+    var compressor: deflate.Compressor = .{ .window_bits = 9 };
+    defer compressor.deinit();
+    var decompressor: inflate.Message = .init_windowed(true, 9);
+    defer decompressor.deinit();
+    const compressed = try compressor.compress(message, 1 << 20);
+    try testing.expect(compressed.len > message.len);
+    try decompressor.stage(compressed, 1 << 20);
+    var out: growth.buffer(u8) = try growth.buffer(u8).init(1 << 12);
+    defer out.deinit();
+    try testing.expectEqualStrings(message, try decompressor.inflate(&out, 1 << 20));
 }
 
 test "a message can be larger on the wire than off it, which is what threshold is for" {
