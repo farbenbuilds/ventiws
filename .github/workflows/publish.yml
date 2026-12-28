@@ -199,7 +199,7 @@ jobs:
           echo "npm  $(npm --version) at $(which npm)"
 
       - name: Download every platform package
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: bindings-*
           # Each shard contributes its own `@ventiws/binding-*` directory and a scaffolded
