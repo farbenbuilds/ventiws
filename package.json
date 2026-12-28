@@ -68,13 +68,13 @@
     "prepublishOnly": "pnpm run build"
   },
   "devDependencies": {
-    "@oxlint/plugins": "1.98.0",
+    "@oxlint/plugins": "1.99.0",
     "@types/node": "^26.6.12",
     "@types/ws": "8.18.2",
     "bumpp": "^12.3.0",
     "lefthook": "^2.3.3",
     "napi-zig": "^0.3.1",
-    "oxfmt": "^0.83.0",
+    "oxfmt": "^0.84.0",
     "oxlint": "^1.98.0",
     "socket.io": "^4.8.4",
     "socket.io-client": "^4.8.4",
@@ -83,7 +83,7 @@
     "uWebSockets.js": "github:uNetworking/uWebSockets.js#v20.72.0",
     "vite": "^8.4.4",
     "vitest": "^5.1.2",
-    "ws": "8.23.3"
+    "ws": "8.23.4"
   },
   "engines": {
     "node": ">=22.23.4"
